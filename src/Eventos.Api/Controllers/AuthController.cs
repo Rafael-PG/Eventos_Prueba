@@ -8,9 +8,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Eventos.Api.Controllers;
 
-[ApiController]
 [Route("api/auth")]
-public class AuthController : ControllerBase
+public class AuthController : ApiControllerBase
 {
     private readonly IAuthService _authService;
 
@@ -22,17 +21,18 @@ public class AuthController : ControllerBase
     [HttpPost("login")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(LoginResponse), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken cancellationToken)
     {
         var respuesta = await _authService.LoginAsync(request, cancellationToken);
 
         if (respuesta is null)
         {
-            return Problem(
-                statusCode: StatusCodes.Status401Unauthorized,
-                title: "Credenciales inválidas",
-                detail: "El correo o la contraseña son incorrectos.");
+            return Problema(
+                StatusCodes.Status401Unauthorized,
+                "CREDENCIALES_INVALIDAS",
+                "Credenciales inválidas",
+                "El correo o la contraseña son incorrectos.");
         }
 
         return Ok(respuesta);

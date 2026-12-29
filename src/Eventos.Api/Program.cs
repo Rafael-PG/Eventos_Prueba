@@ -1,12 +1,18 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Text;
 using System.Text.Json.Serialization;
+using Eventos.Api.Middleware;
 using Eventos.Infrastructure;
 using Eventos.Infrastructure.Auth;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
+using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Host.UseSerilog((context, configuration) =>
+    configuration.ReadFrom.Configuration(context.Configuration));
 
 builder.Services.AddControllers().AddJsonOptions(options =>
 {
@@ -42,11 +48,27 @@ builder.Services
             RoleClaimType = "role",
             ClockSkew = TimeSpan.Zero
         };
+        options.Events = new JwtBearerEvents
+        {
+            OnChallenge = async context =>
+            {
+                context.HandleResponse();
+                await EscribirProblema(context.HttpContext, StatusCodes.Status401Unauthorized,
+                    "NO_AUTENTICADO", "No autenticado", "Debes iniciar sesión con un token válido.");
+            },
+            OnForbidden = async context =>
+            {
+                await EscribirProblema(context.HttpContext, StatusCodes.Status403Forbidden,
+                    "SIN_PERMISO", "Acceso denegado", "No tienes permisos para realizar esta acción.");
+            }
+        };
     });
 
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+
+app.UseMiddleware<ManejadorErroresMiddleware>();
 
 app.UseHttpsRedirection();
 
@@ -56,3 +78,19 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+static async Task EscribirProblema(HttpContext httpContext, int statusCode, string codigo, string titulo, string detalle)
+{
+    var problema = new ProblemDetails
+    {
+        Status = statusCode,
+        Title = titulo,
+        Detail = detalle,
+        Instance = httpContext.Request.Path
+    };
+    problema.Extensions["codigo"] = codigo;
+    problema.Extensions["traceId"] = httpContext.TraceIdentifier;
+
+    httpContext.Response.StatusCode = statusCode;
+    await httpContext.Response.WriteAsJsonAsync(problema, options: null, contentType: "application/problem+json");
+}
