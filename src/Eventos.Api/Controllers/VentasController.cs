@@ -19,6 +19,37 @@ public class VentasController : ApiControllerBase
         _ventaService = ventaService;
     }
 
+    [HttpGet]
+    [Authorize(Roles = "Admin,Vendedor")]
+    public async Task<IActionResult> Listar(CancellationToken cancellationToken)
+    {
+        int? vendedorId = User.IsInRole("Admin")
+            ? null
+            : int.Parse(User.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
+
+        var ventas = await _ventaService.ListarAsync(vendedorId, cancellationToken);
+        return Ok(ventas);
+    }
+
+    [HttpGet("{id:int}")]
+    [Authorize(Roles = "Admin,Vendedor")]
+    public async Task<IActionResult> ObtenerPorId(int id, CancellationToken cancellationToken)
+    {
+        int? vendedorId = User.IsInRole("Admin")
+            ? null
+            : int.Parse(User.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
+
+        var venta = await _ventaService.ObtenerPorIdAsync(id, vendedorId, cancellationToken);
+
+        if (venta is null)
+        {
+            return Problema(StatusCodes.Status404NotFound, CodigosResultado.VentaNoEncontrada,
+                "Venta no encontrada", "No existe una venta con el id indicado o no tienes acceso.");
+        }
+
+        return Ok(venta);
+    }
+
     [HttpPost]
     [Authorize(Roles = "Vendedor")]
     public async Task<IActionResult> Registrar([FromBody] CrearVentaRequest request, CancellationToken cancellationToken)
@@ -31,6 +62,20 @@ public class VentasController : ApiControllerBase
             return MapearError(resultado.Codigo, resultado.Mensaje);
 
         return Created($"/api/ventas/{resultado.Valor!.Id}", resultado.Valor);
+    }
+
+    [HttpPost("{id:int}/anular")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> Anular(int id, CancellationToken cancellationToken)
+    {
+        var administradorId = int.Parse(User.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
+
+        var resultado = await _ventaService.AnularAsync(id, administradorId, cancellationToken);
+
+        if (!resultado.Exitoso)
+            return MapearError(resultado.Codigo, resultado.Mensaje);
+
+        return Ok(resultado.Valor);
     }
 
     private ObjectResult MapearError(string codigo, string mensaje)
