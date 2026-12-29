@@ -1,6 +1,7 @@
 using Eventos.Application.Interfaces;
 using Eventos.Infrastructure.Auth;
 using Eventos.Infrastructure.Persistence;
+using Eventos.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -19,6 +20,7 @@ public static class DependencyInjection
         services.AddSingleton(jwtSettings);
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IEventoService, EventoService>();
 
         return services;
     }
