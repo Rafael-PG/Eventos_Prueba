@@ -598,7 +598,7 @@ Usan `WebApplicationFactory<Program>` para levantar la API real en memoria con E
 
 ## Pendientes
 
-- **Reactivar un evento desactivado:** `DELETE /api/eventos/{id}` pasa el evento a `Inactivo` y no existe endpoint ni acción en la UI para volver a `Activo`.
+- **Reactivar un evento:** el CRUD opcional solicitado pedía crear, editar y desactivar; no se implementó una acción para volver un evento a `Activo`.
 - **Paginar el listado de ventas:** `GET /api/ventas` y `/Ventas` devuelven todas las ventas visibles para el usuario; la paginación en base de datos solo está implementada para eventos.
 - **SQL Server en Docker:** la configuración y las pruebas de integración dependen de LocalDB; falta un `docker-compose` y adaptar la creación de `EventosDb_IntegrationTests` para ejecutarse contra un contenedor.
 
