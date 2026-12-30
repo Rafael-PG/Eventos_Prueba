@@ -53,7 +53,8 @@ var jwtSettings = builder.Configuration.GetSection("Jwt").Get<JwtSettings>()
     ?? throw new InvalidOperationException("Falta la sección 'Jwt' en la configuración.");
 
 if (string.IsNullOrWhiteSpace(jwtSettings.Key))
-    throw new InvalidOperationException("Falta configurar 'Jwt:Key' (en desarrollo está en appsettings.Development.json).");
+    throw new InvalidOperationException(
+        "Falta configurar 'Jwt:Key'. En desarrollo ejecuta: dotnet user-secrets set \"Jwt:Key\" \"<clave-de-al-menos-32-caracteres>\" --project src/Eventos.Api");
 
 builder.Services.AddInfrastructure(connectionString, jwtSettings);
 
