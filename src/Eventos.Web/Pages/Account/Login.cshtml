@@ -4,10 +4,30 @@
     ViewData["Title"] = "Iniciar sesión";
 }
 
-<div class="mx-auto mt-4" style="max-width: 420px;">
-    <div class="card shadow-sm">
-        <div class="card-body p-4">
-            <h1 class="h4 mb-3">Iniciar sesión</h1>
+<div class="auth-wrap">
+    <div class="auth-card">
+        <section class="auth-side">
+            <a class="app-brand" asp-page="/Index">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.5a1.5 1.5 0 0 0 0 5V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2.5a1.5 1.5 0 0 0 0-5V7Z" />
+                        <path d="M14 5v2M14 11v2M14 17v2" />
+                    </svg>
+                </span>
+                Eventos Tickets
+            </a>
+
+            <div>
+                <h2>Entradas, cupo y ventas en un solo lugar.</h2>
+                <p>Administra eventos y registra ventas con el cupo siempre al día.</p>
+            </div>
+
+            <p class="auth-side-foot">Acceso para administradores y vendedores.</p>
+        </section>
+
+        <section class="auth-form">
+            <h1>Iniciar sesión</h1>
+            <p class="auth-form-intro">Ingresa con tu correo y contraseña para continuar.</p>
 
             @if (!string.IsNullOrEmpty(Model.MensajeError))
             {
@@ -31,14 +51,14 @@
 
                 <button type="submit" class="btn btn-primary w-100">Entrar</button>
             </form>
-        </div>
-    </div>
 
-    <p class="text-muted small mt-3 mb-0">
-        Usuarios de prueba:<br />
-        <strong>Admin:</strong> admin@gmail.com / Admin123.<br />
-        <strong>Vendedor:</strong> vendedor@gmail.com / Vendedor123.
-    </p>
+            <div class="demo-box">
+                <strong>Usuarios de prueba</strong><br />
+                Admin: admin@gmail.com / Admin123.<br />
+                Vendedor: vendedor@gmail.com / Vendedor123.
+            </div>
+        </section>
+    </div>
 </div>
 
 @section Scripts {

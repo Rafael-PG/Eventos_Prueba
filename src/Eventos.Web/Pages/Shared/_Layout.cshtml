@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#15171c" />
     <title>@ViewData["Title"] - Eventos Tickets</title>
     <script type="importmap"></script>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
@@ -10,78 +11,102 @@
     <link rel="stylesheet" href="~/Eventos.Web.styles.css" asp-append-version="true" />
 </head>
 <body>
-    <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
+    @{
+        var paginaActual = ViewContext.RouteData.Values["page"]?.ToString() ?? string.Empty;
+        var esInicio = paginaActual.Equals("/Index", StringComparison.OrdinalIgnoreCase);
+        var esEventos = paginaActual.Equals("/Eventos", StringComparison.OrdinalIgnoreCase);
+        var esAdminEventos = paginaActual.StartsWith("/Admin/EventosAdmin", StringComparison.OrdinalIgnoreCase);
+        var esNuevaVenta = paginaActual.Equals("/Ventas/Nueva", StringComparison.OrdinalIgnoreCase);
+        var esVentas = paginaActual.Equals("/Ventas/Index", StringComparison.OrdinalIgnoreCase);
+        var rolUsuario = User.FindFirst(ClaimTypes.Role)?.Value;
+        var esAdmin = User.IsInRole("Admin");
+        var esVendedor = User.IsInRole("Vendedor");
+    }
+
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+
+    <header class="app-header">
+        <nav class="navbar navbar-expand-lg navbar-dark app-navbar" aria-label="Navegación principal">
             <div class="container">
-                <a class="navbar-brand fw-semibold" asp-area="" asp-page="/Index">Eventos Tickets</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Alternar navegación">
+                <a class="navbar-brand app-brand" asp-area="" asp-page="/Index">
+                    <span class="brand-mark" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.5a1.5 1.5 0 0 0 0 5V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2.5a1.5 1.5 0 0 0 0-5V7Z" />
+                            <path d="M14 5v2M14 11v2M14 17v2" />
+                        </svg>
+                    </span>
+                    Eventos Tickets
+                </a>
+
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navegacionPrincipal"
+                        aria-controls="navegacionPrincipal" aria-expanded="false" aria-label="Abrir menú de navegación">
                     <span class="navbar-toggler-icon"></span>
                 </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
+
+                <div class="collapse navbar-collapse" id="navegacionPrincipal">
+                    <ul class="navbar-nav flex-grow-1 ms-lg-4">
                         <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-page="/Index">Inicio</a>
+                            <a class="nav-link @(esInicio ? "active" : "")" aria-current="@(esInicio ? "page" : null)" asp-area="" asp-page="/Index">Inicio</a>
                         </li>
                         @if (User.Identity?.IsAuthenticated == true)
                         {
                             <li class="nav-item">
-                                <a class="nav-link text-dark" asp-area="" asp-page="/Eventos">Eventos</a>
+                                <a class="nav-link @(esEventos ? "active" : "")" aria-current="@(esEventos ? "page" : null)" asp-area="" asp-page="/Eventos">Eventos</a>
                             </li>
-                            @if (User.IsInRole("Admin"))
+                            @if (esAdmin)
                             {
                                 <li class="nav-item">
-                                    <a class="nav-link text-dark" asp-area="" asp-page="/Admin/EventosAdmin/Index">Administrar eventos</a>
+                                    <a class="nav-link @(esAdminEventos ? "active" : "")" aria-current="@(esAdminEventos ? "page" : null)" asp-area="" asp-page="/Admin/EventosAdmin/Index">Administrar eventos</a>
                                 </li>
                             }
-                            @if (User.IsInRole("Vendedor"))
+                            @if (esVendedor)
                             {
                                 <li class="nav-item">
-                                    <a class="nav-link text-dark" asp-area="" asp-page="/Ventas/Nueva">Nueva venta</a>
+                                    <a class="nav-link @(esNuevaVenta ? "active" : "")" aria-current="@(esNuevaVenta ? "page" : null)" asp-area="" asp-page="/Ventas/Nueva">Nueva venta</a>
                                 </li>
                             }
                             <li class="nav-item">
-                                <a class="nav-link text-dark" asp-area="" asp-page="/Ventas/Index">
-                                    @(User.IsInRole("Admin") ? "Ventas" : "Mis ventas")
+                                <a class="nav-link @(esVentas ? "active" : "")" aria-current="@(esVentas ? "page" : null)" asp-area="" asp-page="/Ventas/Index">
+                                    @(esAdmin ? "Ventas" : "Mis ventas")
                                 </a>
                             </li>
                         }
                     </ul>
-                    <ul class="navbar-nav align-items-sm-center gap-sm-2">
+
+                    <div class="navbar-session d-flex flex-wrap align-items-center gap-2 gap-lg-3">
                         @if (User.Identity?.IsAuthenticated == true)
                         {
-                            <li class="nav-item">
-                                <span class="navbar-text">
-                                    @User.Identity.Name
-                                    <span class="badge bg-primary">@User.FindFirst(ClaimTypes.Role)?.Value</span>
-                                </span>
-                            </li>
-                            <li class="nav-item">
-                                <form method="post" asp-page="/Account/Logout">
-                                    <button type="submit" class="btn btn-outline-secondary btn-sm">Cerrar sesión</button>
-                                </form>
-                            </li>
+                            <div class="user-chip">
+                                <span>@User.Identity.Name</span>
+                                <span class="user-chip-role">@rolUsuario</span>
+                            </div>
+                            <form method="post" asp-page="/Account/Logout">
+                                <button type="submit" class="btn btn-nav">Cerrar sesión</button>
+                            </form>
                         }
                         else
                         {
-                            <li class="nav-item">
-                                <a class="btn btn-primary btn-sm" asp-page="/Account/Login">Iniciar sesión</a>
-                            </li>
+                            <a class="btn btn-accent navbar-login-btn" asp-page="/Account/Login">Iniciar sesión</a>
                         }
-                    </ul>
+                    </div>
                 </div>
             </div>
         </nav>
     </header>
-    <div class="container">
-        <main role="main" class="pb-3">
-            @RenderBody()
-        </main>
-    </div>
 
-    <footer class="border-top footer text-muted">
+    <main id="contenido" role="main" class="app-main">
         <div class="container">
-            &copy; 2026 - Eventos Tickets
+            @RenderBody()
+        </div>
+    </main>
+
+    <footer class="app-footer">
+        <div class="container app-footer-inner">
+            <span class="d-flex flex-wrap gap-2">
+                <strong>Eventos Tickets</strong>
+                <span>Venta y administración de entradas</span>
+            </span>
+            <span>&copy; 2026</span>
         </div>
     </footer>
 

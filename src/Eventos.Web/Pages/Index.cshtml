@@ -6,20 +6,121 @@
 
 @if (User.Identity?.IsAuthenticated == true)
 {
-    <div class="p-4 bg-light rounded-3 border">
-        <h1 class="h3 mb-2">Hola, @Model.NombreUsuario</h1>
-        <p class="mb-1">
-            Sesión iniciada como <span class="badge bg-primary">@Model.RolUsuario</span>
+    var esAdmin = User.IsInRole("Admin");
+    var rol = esAdmin ? "Administrador" : "Vendedor";
+
+    <section class="welcome-panel">
+        <span class="role-badge">@rol</span>
+        <h1>Hola, @Model.NombreUsuario</h1>
+        <p>
+            @(esAdmin
+                ? "Tienes acceso completo para administrar eventos y revisar las ventas."
+                : "Consulta los eventos disponibles y registra tus ventas.")
         </p>
-        <p class="text-muted">Consulta el cupo y los eventos disponibles para vender.</p>
-        <a class="btn btn-primary" asp-page="/Eventos">Ver eventos</a>
+    </section>
+
+    <div class="row g-4">
+        <div class="col-12 col-md-6 col-xl-4">
+            <article class="quick-card">
+                <span class="quick-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.5a1.5 1.5 0 0 0 0 5V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2.5a1.5 1.5 0 0 0 0-5V7Z" />
+                        <path d="M14 5v2M14 11v2M14 17v2" />
+                    </svg>
+                </span>
+                <h2>Eventos</h2>
+                <p>Consulta el cupo y el estado de todos los eventos.</p>
+                <a class="btn btn-sm btn-outline-secondary" asp-page="/Eventos">Ver eventos</a>
+            </article>
+        </div>
+
+        @if (esAdmin)
+        {
+            <div class="col-12 col-md-6 col-xl-4">
+                <article class="quick-card">
+                    <span class="quick-icon" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+                            <circle cx="15" cy="7" r="2" />
+                            <circle cx="9" cy="17" r="2" />
+                        </svg>
+                    </span>
+                    <h2>Administrar eventos</h2>
+                    <p>Crea, edita y desactiva eventos según la fecha y el cupo.</p>
+                    <a class="btn btn-sm btn-outline-secondary" asp-page="/Admin/EventosAdmin/Index">Ir a administración</a>
+                </article>
+            </div>
+
+            <div class="col-12 col-md-6 col-xl-4">
+                <article class="quick-card">
+                    <span class="quick-icon" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" />
+                            <path d="M9 8h6M9 12h6" />
+                        </svg>
+                    </span>
+                    <h2>Ventas</h2>
+                    <p>Revisa todas las ventas registradas y anula ventas confirmadas.</p>
+                    <a class="btn btn-sm btn-outline-secondary" asp-page="/Ventas/Index">Ver ventas</a>
+                </article>
+            </div>
+        }
+        else
+        {
+            <div class="col-12 col-md-6 col-xl-4">
+                <article class="quick-card">
+                    <span class="quick-icon" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="9" />
+                            <path d="M12 8v8M8 12h8" />
+                        </svg>
+                    </span>
+                    <h2>Nueva venta</h2>
+                    <p>Selecciona un evento, indica la cantidad y registra la venta.</p>
+                    <a class="btn btn-sm btn-primary" asp-page="/Ventas/Nueva">Registrar venta</a>
+                </article>
+            </div>
+
+            <div class="col-12 col-md-6 col-xl-4">
+                <article class="quick-card">
+                    <span class="quick-icon" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" />
+                            <path d="M9 8h6M9 12h6" />
+                        </svg>
+                    </span>
+                    <h2>Mis ventas</h2>
+                    <p>Consulta el detalle y el estado de las ventas que registraste.</p>
+                    <a class="btn btn-sm btn-outline-secondary" asp-page="/Ventas/Index">Ver mis ventas</a>
+                </article>
+            </div>
+        }
     </div>
 }
 else
 {
-    <div class="text-center py-5">
-        <h1 class="display-6">Venta de entradas para eventos</h1>
-        <p class="lead text-muted">Inicia sesión para vender o administrar entradas.</p>
-        <a class="btn btn-primary btn-lg" asp-page="/Account/Login">Iniciar sesión</a>
-    </div>
+    <section class="hero">
+        <div>
+            <h1>Venta de entradas para tus eventos</h1>
+            <p>Registra ventas, administra eventos y consulta el cupo disponible desde un solo lugar.</p>
+            <div class="hero-actions">
+                <a class="btn btn-accent btn-lg" asp-page="/Account/Login">Iniciar sesión</a>
+            </div>
+        </div>
+
+        <div class="hero-ticket" aria-hidden="true">
+            <div class="hero-ticket-head">
+                <span>Eventos Tickets</span>
+                <span class="hero-ticket-seal">ET</span>
+            </div>
+            <div class="hero-ticket-body">
+                <strong>Entrada general</strong>
+                <span>Boletería y control de cupo</span>
+            </div>
+            <div class="hero-ticket-stub">
+                <span class="hero-barcode"></span>
+                <span>Acceso para<br />Admin y Vendedor</span>
+            </div>
+        </div>
+    </section>
 }

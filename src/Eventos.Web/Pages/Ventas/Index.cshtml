@@ -7,10 +7,10 @@
     var mensajeErrorTemp = TempData["MensajeError"] as string;
 }
 
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+<div class="page-head">
     <div>
-        <h1 class="h3 mb-1">@ViewData["Title"]</h1>
-        <p class="text-muted mb-0">
+        <h1>@ViewData["Title"]</h1>
+        <p>
             @(Model.EsAdmin
                 ? "Todas las ventas registradas en el sistema."
                 : "Solo se muestran las ventas que registraste.")
@@ -18,7 +18,9 @@
     </div>
     @if (User.IsInRole("Vendedor"))
     {
-        <a class="btn btn-primary" asp-page="/Ventas/Nueva">Nueva venta</a>
+        <div class="page-head-actions">
+            <a class="btn btn-primary" asp-page="/Ventas/Nueva">Nueva venta</a>
+        </div>
     }
 </div>
 
@@ -38,79 +40,100 @@
 }
 else if (Model.Ventas.Count == 0)
 {
-    <div class="alert alert-info" role="alert">
-        @(Model.EsAdmin ? "No hay ventas registradas." : "Todavía no has registrado ventas.")
+    <div class="state-panel">
+        <div class="state-mark" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" />
+                <path d="M9 8h6M9 12h6" />
+            </svg>
+        </div>
+        <h2>@(Model.EsAdmin ? "No hay ventas registradas" : "Todavía no registraste ventas")</h2>
+        <p>
+            @(Model.EsAdmin
+                ? "Cuando los vendedores registren ventas, aparecerán en este listado."
+                : "Cuando registres tu primera venta, aparecerá en este listado.")
+        </p>
+        @if (User.IsInRole("Vendedor"))
+        {
+            <a class="btn btn-primary" asp-page="/Ventas/Nueva">Registrar venta</a>
+        }
     </div>
 }
 else
 {
-    <div class="table-responsive">
-        <table class="table table-striped align-middle">
-            <thead>
-                <tr>
-                    <th>#</th>
-                    <th>Evento</th>
-                    @if (Model.EsAdmin)
-                    {
-                        <th>Vendedor</th>
-                    }
-                    <th>Fecha de venta</th>
-                    <th class="text-end">Cantidad</th>
-                    <th class="text-end">Importe total</th>
-                    <th>Estado</th>
-                    @if (Model.EsAdmin)
-                    {
-                        <th>Acciones</th>
-                    }
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var venta in Model.Ventas)
-                {
+    <div class="panel table-panel">
+        <div class="table-responsive">
+            <table class="table app-table table-stack align-middle">
+                <caption class="visually-hidden">Listado de ventas</caption>
+                <thead>
                     <tr>
-                        <td>@venta.Id</td>
-                        <td class="fw-semibold">@venta.EventoNombre</td>
+                        <th scope="col">Evento</th>
                         @if (Model.EsAdmin)
                         {
-                            <td>@venta.VendedorNombre</td>
+                            <th scope="col">Vendedor</th>
                         }
-                        <td>@venta.FechaVenta.ToString("dd/MM/yyyy HH:mm")</td>
-                        <td class="text-end">@venta.Cantidad</td>
-                        <td class="text-end">@venta.ImporteTotal.ToString("0.00")</td>
-                        <td>
-                            @if (venta.Estado == EstadoVenta.Anulada)
-                            {
-                                <span class="badge bg-secondary">Anulada</span>
-                                @if (venta.FechaAnulacion.HasValue)
-                                {
-                                    <div class="small text-muted">@venta.FechaAnulacion.Value.ToString("dd/MM/yyyy HH:mm")</div>
-                                }
-                            }
-                            else
-                            {
-                                <span class="badge bg-success">Confirmada</span>
-                            }
-                        </td>
+                        <th scope="col">Fecha de venta</th>
+                        <th scope="col" class="text-end">Cantidad</th>
+                        <th scope="col" class="text-end">Importe total</th>
+                        <th scope="col">Estado</th>
                         @if (Model.EsAdmin)
                         {
-                            <td>
-                                @if (venta.Estado == EstadoVenta.Confirmada)
-                                {
-                                    <form method="post" asp-page-handler="Anular"
-                                          onsubmit="return confirm('¿Anular la venta #@venta.Id? Las entradas volverán al cupo del evento.');">
-                                        <input type="hidden" name="ventaId" value="@venta.Id" />
-                                        <button type="submit" class="btn btn-sm btn-outline-danger">Anular</button>
-                                    </form>
-                                }
-                                else
-                                {
-                                    <span class="text-muted small">—</span>
-                                }
-                            </td>
+                            <th scope="col">Acciones</th>
                         }
                     </tr>
-                }
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach (var venta in Model.Ventas)
+                    {
+                        <tr>
+                            <td>
+                                <div class="cell-main">@venta.EventoNombre</div>
+                                <div class="cell-muted">Venta #@venta.Id</div>
+                            </td>
+                            @if (Model.EsAdmin)
+                            {
+                                <td data-label="Vendedor">@venta.VendedorNombre</td>
+                            }
+                            <td data-label="Fecha de venta">@venta.FechaVenta.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td data-label="Cantidad" class="text-end num">@venta.Cantidad</td>
+                            <td data-label="Importe total" class="text-end num">@venta.ImporteTotal.ToString("0.00")</td>
+                            <td data-label="Estado">
+                                <div>
+                                    @if (venta.Estado == EstadoVenta.Anulada)
+                                    {
+                                        <span class="badge-soft badge-soft-secondary">Anulada</span>
+                                        @if (venta.FechaAnulacion.HasValue)
+                                        {
+                                            <div class="cell-muted mt-1">@venta.FechaAnulacion.Value.ToString("dd/MM/yyyy HH:mm")</div>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span class="badge-soft badge-soft-success">Confirmada</span>
+                                    }
+                                </div>
+                            </td>
+                            @if (Model.EsAdmin)
+                            {
+                                <td data-label="Acciones">
+                                    @if (venta.Estado == EstadoVenta.Confirmada)
+                                    {
+                                        <form method="post" asp-page-handler="Anular"
+                                              onsubmit="return confirm('¿Anular la venta #@venta.Id? Las entradas volverán al cupo del evento.');">
+                                            <input type="hidden" name="ventaId" value="@venta.Id" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">Anular</button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <span class="cell-muted">—</span>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     </div>
 }

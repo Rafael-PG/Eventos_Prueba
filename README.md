@@ -3,9 +3,9 @@
 Sistema de gestión de eventos y venta de entradas compuesto por una **API REST** protegida con JWT, una **base de datos SQL Server** (con store procedures para las ventas) y una **interfaz web en Razor Pages** que consume la API.
 
 - **Backend / API:** ASP.NET Core Web API (.NET 10), JWT Bearer, Swagger/OpenAPI, Serilog, manejo centralizado de errores con `ProblemDetails`.
-- **Web:** ASP.NET Core Razor Pages (.NET 10), autenticación por cookie que reenvía el JWT a la API, Bootstrap.
+- **Web:** ASP.NET Core Razor Pages (.NET 10), autenticación por cookie que reenvía el JWT a la API, Bootstrap 5.3.3 y diseño responsive propio.
 - **Datos:** SQL Server / LocalDB, EF Core para consultas y **Dapper** para invocar los store procedures de ventas.
-- **Pruebas:** xUnit (29 pruebas unitarias).
+- **Pruebas:** xUnit (29 pruebas unitarias y 12 de integración con API + SQL Server).
 
 ---
 
@@ -22,7 +22,7 @@ Sistema de gestión de eventos y venta de entradas compuesto por una **API REST*
 | Registro de ventas | Venta mediante store procedure con control de cupo y cálculo de importe en servidor | `dbo.usp_RegistrarVenta` invocado con Dapper desde `VentaService`; `POST /api/ventas`; UI `/Ventas/Nueva` |
 | Anulación de ventas | Anulación lógica una sola vez, devolviendo el cupo; solo `Admin` | `dbo.usp_AnularVenta`; `POST /api/ventas/{id}/anular`; botón en `/Ventas` |
 | Gestión de ventas | El Vendedor ve solo sus ventas; el Admin ve todas y puede anular | `GET /api/ventas`, página `/Ventas` |
-| Pruebas | 29 pruebas unitarias | `tests/Eventos.UnitTests` (`dotnet test`) |
+| Pruebas | 29 pruebas unitarias y 12 de integración (API + SQL Server) | `tests/Eventos.UnitTests`, `tests/Eventos.IntegrationTests` (`dotnet test`) |
 | Documentación de la API | Swagger/OpenAPI en `/swagger` (entorno Development) con Authorize para Bearer | Swashbuckle |
 | Errores y logs | Manejo centralizado con `ProblemDetails` y `traceId`; Serilog a consola y archivo rotativo diario | `ManejadorErroresMiddleware`, `src/Eventos.Api/logs/` |
 
@@ -40,7 +40,7 @@ La interfaz web incluye la pantalla de **ventas** (el Vendedor ve sus propias ve
 | Scripts de base de datos | `database/01_schema.sql`, `02_stored_procedures.sql`, `03_seed.sql` |
 | Datos de ejemplo | `database/03_seed.sql`: 1 Admin, 2 Vendedores y 3 eventos (activo con cupo 5, inactivo y con fecha pasada) |
 | Store procedures sin SQL dinámico | `usp_RegistrarVenta` / `usp_AnularVenta` con Dapper y parámetros tipados |
-| Interfaz de usuario | Login, listado de eventos con entradas disponibles, filtros por nombre y fechas, paginador en `/Eventos` y `/admin/eventos`, administración de eventos para Admin, formulario de venta y pantalla de ventas; los avisos muestran el éxito o el detalle del error de la API |
+| Interfaz de usuario | Diseño responsive propio con Bootstrap 5.3.3 y tipografía local: login dividido, tarjetas de evento tipo boletería con cupo y estado, filtros y paginador, administración de eventos, formulario de venta con resumen en vivo y tablas que se apilan en móvil; los avisos muestran el éxito o el detalle del error de la API |
 | Secretos y archivos generados | `.gitignore` cubre `bin/`, `obj/`, `.vs/`, `logs/`, `*.user`, `appsettings.*.Local.json` y `.env`; `Jwt:Key` se guarda en **user-secrets** |
 
 ### Reglas de negocio
@@ -86,8 +86,8 @@ Capas de la solución:
 | `Eventos.Infrastructure` | `ApplicationDbContext`, configuraciones EF Core, `AuthService`, `JwtTokenService`, `EventoService`, `VentaService` (Dapper) |
 | `Eventos.Api` | Controladores REST, autenticación JWT, Swagger, Serilog, middleware de errores |
 | `Eventos.Web` | Razor Pages, autenticación por cookie, `EventosApiClient` tipado, `BearerTokenHandler` |
-| `tests/Eventos.UnitTests` | Pruebas unitarias xUnit |
-| `tests/Eventos.IntegrationTests` | Proyecto vacío preparado para futuras pruebas de integración |
+| `tests/Eventos.UnitTests` | Pruebas unitarias xUnit (29 casos) |
+| `tests/Eventos.IntegrationTests` | Pruebas de integración xUnit con `WebApplicationFactory` y SQL Server de prueba (12 casos) |
 | `database/` | Scripts SQL idempotentes: esquema, store procedures y seed |
 
 ### Estructura de carpetas
@@ -200,9 +200,12 @@ dotnet run --project src\Eventos.Web --launch-profile http
 
 ```powershell
 dotnet test tests\Eventos.UnitTests\Eventos.UnitTests.csproj
+dotnet test tests\Eventos.IntegrationTests\Eventos.IntegrationTests.csproj
 ```
 
-Resultado esperado: **29 pruebas superadas, 0 erróneas**. (También funciona `dotnet test EventosTickets.sln`; el proyecto de integración aún no contiene pruebas.)
+Resultado esperado: **29 pruebas unitarias + 12 de integración = 41 pruebas superadas, 0 erróneas**. También se pueden ejecutar todas juntas con `dotnet test EventosTickets.sln`.
+
+Las pruebas de integración levantan la API en memoria con `WebApplicationFactory` y usan una base local separada, `EventosDb_IntegrationTests`, que se crea desde los mismos scripts de `database/` y se restablece al seed antes de cada prueba; no modifican `EventosDb`. Asumen LocalDB `(localdb)\MSSQLLocalDB` con autenticación de Windows, igual que la configuración por defecto de `appsettings.json`.
 
 ---
 
@@ -242,6 +245,15 @@ Las contraseñas se guardan **hasheadas con PBKDF2** (`PasswordHasher<Usuario>` 
 | `/admin/eventos/editar` | Solo Admin | Formulario para crear un evento nuevo o editar uno existente (`?id=`): nombre, fecha futura, precio y capacidad; muestra las entradas vendidas al editar |
 | `/Ventas/Nueva` | Solo Vendedor | Formulario de venta (evento + cantidad), con preselección por `?eventoId=` y avisos de éxito/error |
 | `/Ventas` | Admin y Vendedor | "Mis ventas" para Vendedor (solo las suyas); "Ventas" para Admin (todas, con botón "Anular" solo en ventas confirmadas) |
+
+La interfaz usa un estilo visual propio de boletería: navbar oscura fija, tipografía local Archivo, azul cobalto como color principal y un acento amarillo tipo ticket. Las tarjetas de evento muestran recuadro de fecha, estado (`Disponible`, `Agotado`, `Finalizado`, `Inactivo`), barra de cupo y la acción que corresponde al rol (`Vender entrada` o `Gestionar`). El login es una vista dividida con credenciales de demostración y el formulario de venta combina el formulario con un panel oscuro de resumen.
+
+Comportamiento responsive y accesible:
+
+- Debajo de `992px` el menú se colapsa y las tablas con `.table-stack` se convierten en tarjetas usando el atributo `data-label` de cada celda; los botones principales tienen un área táctil de al menos 44px de alto.
+- Filtros, paginador, tarjetas y formularios pasan a una columna en móvil sin desbordamiento horizontal; el paginador conserva los filtros en la URL.
+- Incluye enlace "Saltar al contenido", foco visible, `aria-current` en navegación y paginador, barras de cupo con `role="progressbar"` y tablas con `caption` y `scope`.
+- El resumen de venta (`wwwroot/js/site.js`) actualiza evento, precio, cantidad, total estimado y entradas disponibles al cambiar la selección o la cantidad. Es solo informativo y no bloquea el envío: la API sigue validando cupo, estado y fecha, y calculando el importe.
 
 Flujo de autenticación web:
 
@@ -517,19 +529,28 @@ Ambos usan `SET NOCOUNT ON; SET XACT_ABORT ON;`, `BEGIN TRY/BEGIN CATCH` con `RO
 - **Swagger solo en Development** para no exponer la documentación en producción.
 - **Asincronía completa**: todos los accesos a BD y HTTP reciben `CancellationToken`; no hay `.Result` ni `.Wait()`; los `HttpClient` se tipan con `AddHttpClient<EventosApiClient>`.
 - **Enums como string** en JSON (`JsonStringEnumConverter` en API y en el cliente Web) para que las respuestas sean legibles (`"Confirmada"`, no `0`).
-- **UI sin JavaScript complejo**: Razor Pages con post-redirect-get (`TempData`) para mensajes, validación de formularios y confirmación nativa al anular o desactivar. Los listados `/Eventos` y `/admin/eventos` usan formularios GET para filtrar por nombre/fechas y un paginador que conserva los filtros en la URL. El Vendedor no ve acciones que no le corresponden, el Admin no ve "Nueva venta" y solo el Admin ve "Administrar eventos".
+- **Pruebas de integración aisladas**: `WebApplicationFactory<Program>` levanta la API en memoria; `ApiFactory` reemplaza la conexión y la clave JWT por valores de prueba, comprueba que la configuración activa apunte a `EventosDb_IntegrationTests` y crea esa base ejecutando los scripts de `database/` con el nombre sustituido. Antes de cada prueba se limpian las tablas, se reinician los `IDENTITY` y se reejecuta el seed, por lo que la base de desarrollo `EventosDb` no se toca. `Program.cs` termina con `public partial class Program` para poder usarlo como punto de entrada en las pruebas.
+- **UI ligera con JavaScript puntual**: Razor Pages con post-redirect-get (`TempData`) para mensajes, validación de formularios y confirmación nativa al anular o desactivar. Los listados `/Eventos` y `/admin/eventos` usan formularios GET para filtrar por nombre/fechas y un paginador que conserva los filtros en la URL. `site.js` solo actualiza el resumen visual de la venta a partir de atributos `data-*`; no envía el formulario ni replica las reglas de cupo. El Vendedor no ve acciones que no le corresponden, el Admin no ve "Nueva venta" y solo el Admin ve "Administrar eventos".
+- **Diseño responsive y accesible**: sistema de estilos propio sobre Bootstrap 5.3.3 con tipografía local, tarjetas de evento tipo boleto, panel de resumen de venta y tablas que se apilan con `data-label` debajo de `992px`. Se revisó el diseño entre 360px y 1440px sin desbordamiento horizontal, incluyendo menú móvil, login, ventas, administración y edición de eventos.
 
 ---
 
 ## Pruebas automatizadas
 
-Proyecto: `tests/Eventos.UnitTests` (xUnit). Ejecución:
-
 ```powershell
+# Unitarias
 dotnet test tests\Eventos.UnitTests\Eventos.UnitTests.csproj
+
+# Integración (API en memoria + SQL Server LocalDB)
+dotnet test tests\Eventos.IntegrationTests\Eventos.IntegrationTests.csproj
+
+# Todas
+dotnet test EventosTickets.sln
 ```
 
-Cobertura actual (**29 casos**):
+Cobertura actual (**41 casos: 29 unitarios + 12 de integración**):
+
+### Pruebas unitarias (`tests/Eventos.UnitTests`)
 
 - `JwtTokenServiceTests` (3): el token incluye los claims del usuario y del rol; expira en los minutos configurados; el token es válido con la configuración y conserva el rol al validarlo.
 - `SeedPasswordTests` (4): los hashes PBKDF2 del seed corresponden a las contraseñas documentadas y rechazan contraseñas incorrectas.
@@ -538,7 +559,23 @@ Cobertura actual (**29 casos**):
 - `EventoRequestValidationTests` (9): datos válidos de creación/edición no generan errores; nombre vacío o mayor a 150 caracteres, fecha nula, precio no positivo y capacidad no positiva son rechazados.
 - `FiltroEventosRequestValidationTests` (5): los valores por defecto (`pagina=1`, `tamanoPagina=10`) son válidos; página 0 o negativa es rechazada; `tamanoPagina` fuera de 1..50 es rechazado.
 
-El proyecto `tests/Eventos.IntegrationTests` está creado y referenciado en la solución, pero **aún no contiene pruebas**: queda como pendiente recomendado (ver abajo) para cubrir con base de datos real el registro, el cupo, la anulación doble, los roles, los filtros/paginación y la concurrencia.
+### Pruebas de integración (`tests/Eventos.IntegrationTests`)
+
+Usan `WebApplicationFactory<Program>` para levantar la API real en memoria con EF Core y SQL Server LocalDB. Cada caso parte de un seed limpio en `EventosDb_IntegrationTests`.
+
+- Login (2): credenciales válidas devuelven token, expiración, usuario y rol (y `/api/auth/me` responde con ese token); contraseña incorrecta devuelve `401 CREDENCIALES_INVALIDAS`.
+- Registro de venta (1): con `cantidad=2` sobre el evento de $50, el servidor ignora `importeTotal`/`vendedorId` enviados en el body, asigna el vendedor del token, calcula $100, crea la venta y descuenta cupo (5 → 3).
+- Control de cupo (1): tras vender 3 de 5, pedir 3 más devuelve `409 SIN_CUPO` con `Disponibles: 2` y no modifica ventas ni cupo.
+- Validaciones de venta (1): evento inexistente → `404 EVENTO_NO_ENCONTRADO`; evento inactivo → `409 EVENTO_INACTIVO`; evento con fecha pasada → `409 EVENTO_FINALIZADO`.
+- Anulación (1): Admin anula, la venta queda `Anulada` con `fechaAnulacion` y el cupo vuelve a 5; repetir la anulación devuelve `409 VENTA_YA_ANULADA` y el vendedor sigue viendo la venta anulada.
+- Visibilidad de ventas (1): cada vendedor recibe solo sus ventas, el Admin recibe todas y un vendedor que consulta la venta de otro recibe `404 VENTA_NO_ENCONTRADA`.
+- Permisos por rol (1): sin token → `401 NO_AUTENTICADO`; Vendedor no puede crear/desactivar eventos ni anular ventas y Admin no puede registrar ventas (`403 SIN_PERMISO`); la venta sigue `Confirmada`.
+- Filtros y paginación (1): página 1 y 2 con tamaño 2, totales, página fuera de rango vacía, filtro por nombre, `soloVendibles=true`, rango de fechas inclusivo, rango invertido (`400 DATOS_INVALIDOS`) y `tamanoPagina=0` (`400` de validación).
+- CRUD de eventos (1): Admin crea (`201` + `Location`), consulta, actualiza (`200`), desactiva (`204`, idempotente), verifica estado `Inactivo`, recibe `404` al desactivar uno inexistente y `400 DATOS_INVALIDOS` con fecha pasada.
+- Capacidad al editar (1): con 2 entradas vendidas, fijar capacidad 1 devuelve `409 CAPACIDAD_MENOR_A_VENDIDAS` sin cambios; fijar capacidad 2 se permite y deja 0 disponibles.
+- Concurrencia (1): 10 ventas simultáneas de 1 entrada sobre cupo 5 confirman exactamente 5, rechazan 5 con `SIN_CUPO` y dejan 5 ventas confirmadas y 0 disponibles.
+
+`ApiFactory` crea `EventosDb_IntegrationTests` ejecutando `01_schema.sql`, `02_stored_procedures.sql` y `03_seed.sql` (solo sustituye el nombre de la base en los scripts), la elimina al terminar la ejecución y comprueba antes de empezar que la configuración activa apunte a esa cadena de conexión, de modo que `EventosDb` no se modifica. No hace falta levantar la API a mano; sí tener SQL Server LocalDB disponible.
 
 ---
 
@@ -554,10 +591,8 @@ El proyecto `tests/Eventos.IntegrationTests` está creado y referenciado en la s
 
 ---
 
-## Pendientes y próximos pasos
+## Próximos pasos opcionales
 
-- [ ] **Pruebas de integración** contra API + SQL Server real: login/roles, venta exitosa (importe y cupo), exceder cupo (`409 SIN_CUPO`), anulación devuelve cupo, doble anulación (`409`), visibilidad por rol, filtros/paginación de eventos, CRUD de eventos (`401`/`403`/`404`/`409 CAPACIDAD_MENOR_A_VENDIDAS`) y ventas concurrentes (por ejemplo, 10 ventas simultáneas de 1 entrada con cupo 5 deben confirmar solo 5). El proyecto `Eventos.IntegrationTests` ya existe vacío.
-- [ ] **Pulido responsive** de todas las pantallas (revisión en móvil de navbar, tablas y formularios).
 - [ ] Opcional: reescribir historial para eliminar del todo la clave de desarrollo antigua (ya rotada e inservible) si se desea un historial sin rastro de ella.
 - [ ] Opcional: pipeline de CI (`dotnet test`) y publicación en un entorno con HTTPS.
 
@@ -585,6 +620,6 @@ dotnet run --project src\Eventos.Api --launch-profile http
 # Web (http://localhost:5081)
 dotnet run --project src\Eventos.Web --launch-profile http
 
-# Pruebas
-dotnet test tests\Eventos.UnitTests\Eventos.UnitTests.csproj
+# Pruebas (29 unitarias + 12 de integración)
+dotnet test EventosTickets.sln
 ```

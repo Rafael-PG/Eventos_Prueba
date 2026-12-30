@@ -4,9 +4,14 @@
     ViewData["Title"] = Model.EsEdicion ? "Editar evento" : "Nuevo evento";
 }
 
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-    <h1 class="h3 mb-0">@ViewData["Title"]</h1>
-    <a class="btn btn-outline-secondary" asp-page="/Admin/EventosAdmin/Index">Volver a eventos</a>
+<div class="page-head">
+    <div>
+        <h1>@ViewData["Title"]</h1>
+        <p>@(Model.EsEdicion ? "Actualiza los datos del evento." : "Completa los datos para crear un evento.")</p>
+    </div>
+    <div class="page-head-actions">
+        <a class="btn btn-outline-secondary" asp-page="/Admin/EventosAdmin/Index">Volver a eventos</a>
+    </div>
 </div>
 
 @if (!string.IsNullOrEmpty(Model.MensajeError))
@@ -14,11 +19,20 @@
     <div class="alert alert-danger" role="alert">@Model.MensajeError</div>
 }
 
-<div class="card shadow-sm" style="max-width: 680px;">
-    <div class="card-body">
+<div class="panel form-panel">
+    <div class="panel-body">
+        @if (Model.EventoActual is not null)
+        {
+            <div class="info-strip">
+                <span>Vendidas: <strong>@Model.EventoActual.EntradasVendidas</strong></span>
+                <span>Disponibles: <strong>@Model.EventoActual.EntradasDisponibles</strong></span>
+                <span>Estado: <strong>@Model.EventoActual.Estado</strong></span>
+            </div>
+        }
+
         <form method="post">
             <input type="hidden" asp-for="EventoId" />
-            <div asp-validation-summary="ModelOnly" class="text-danger small"></div>
+            <div asp-validation-summary="ModelOnly" class="text-danger small mb-3"></div>
 
             <div class="mb-3">
                 <label class="form-label" asp-for="Entrada.Nombre">Nombre</label>
@@ -34,31 +48,30 @@
                 <div class="form-text">Debe ser una fecha futura.</div>
             </div>
 
-            <div class="row">
-                <div class="col-sm-6 mb-3">
+            <div class="row g-3">
+                <div class="col-sm-6">
                     <label class="form-label" asp-for="Entrada.PrecioEntrada">Precio de la entrada</label>
                     <input class="form-control" asp-for="Entrada.PrecioEntrada" type="number" min="0.01" step="0.01" />
                     <span class="text-danger small" asp-validation-for="Entrada.PrecioEntrada"></span>
                 </div>
 
-                <div class="col-sm-6 mb-3">
+                <div class="col-sm-6">
                     <label class="form-label" asp-for="Entrada.CapacidadTotal">Capacidad total</label>
                     <input class="form-control" asp-for="Entrada.CapacidadTotal" type="number" min="1" step="1" />
                     <span class="text-danger small" asp-validation-for="Entrada.CapacidadTotal"></span>
                     @if (Model.EventoActual is not null)
                     {
-                        <div class="form-text">
-                            Entradas vendidas actualmente: @Model.EventoActual.EntradasVendidas.
-                            La capacidad no puede ser menor.
-                        </div>
+                        <div class="form-text">No puede ser menor a las entradas vendidas (@Model.EventoActual.EntradasVendidas).</div>
                     }
                 </div>
             </div>
 
-            <button type="submit" class="btn btn-primary">
-                @(Model.EsEdicion ? "Guardar cambios" : "Crear evento")
-            </button>
-            <a class="btn btn-link" asp-page="/Admin/EventosAdmin/Index">Cancelar</a>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">
+                    @(Model.EsEdicion ? "Guardar cambios" : "Crear evento")
+                </button>
+                <a class="btn btn-outline-secondary" asp-page="/Admin/EventosAdmin/Index">Cancelar</a>
+            </div>
         </form>
     </div>
 </div>

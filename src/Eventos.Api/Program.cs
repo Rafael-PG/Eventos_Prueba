@@ -130,3 +130,7 @@ static async Task EscribirProblema(HttpContext httpContext, int statusCode, stri
     httpContext.Response.StatusCode = statusCode;
     await httpContext.Response.WriteAsJsonAsync(problema, options: null, contentType: "application/problem+json");
 }
+
+public partial class Program
+{
+}

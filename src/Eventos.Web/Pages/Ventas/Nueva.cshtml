@@ -1,18 +1,28 @@
 @page
 @model Eventos.Web.Pages.Ventas.NuevaModel
+@using System.Globalization
 @{
     ViewData["Title"] = "Nueva venta";
     var ventaExitosa = TempData["VentaExitosa"] as string;
-    var eventoSeleccionado = Model.Eventos.FirstOrDefault(e => e.Id == Model.Entrada.EventoId);
 }
 
-<h1 class="h3 mb-3">Registrar venta</h1>
+<div class="page-head">
+    <div>
+        <h1>Registrar venta</h1>
+        <p>Selecciona un evento e indica cuántas entradas vender.</p>
+    </div>
+    <div class="page-head-actions">
+        <a class="btn btn-outline-secondary" asp-page="/Eventos">Volver a eventos</a>
+    </div>
+</div>
 
 @if (!string.IsNullOrEmpty(ventaExitosa))
 {
     <div class="alert alert-success" role="alert">
-        @ventaExitosa
-        <a class="alert-link" asp-page="/Ventas/Index">Ver mis ventas</a>
+        <div>
+            @ventaExitosa
+            <a class="alert-link ms-1" asp-page="/Ventas/Index">Ver mis ventas</a>
+        </div>
     </div>
 }
 
@@ -23,48 +33,93 @@
 
 @if (Model.Eventos.Count == 0)
 {
-    <div class="alert alert-info" role="alert">
-        No hay eventos disponibles para vender por el momento.
+    <div class="state-panel">
+        <div class="state-mark" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.5a1.5 1.5 0 0 0 0 5V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2.5a1.5 1.5 0 0 0 0-5V7Z" />
+                <path d="M14 5v2M14 11v2M14 17v2" />
+            </svg>
+        </div>
+        <h2>No hay eventos disponibles</h2>
+        <p>No hay eventos disponibles para vender por el momento.</p>
+        <a class="btn btn-outline-secondary" asp-page="/Eventos">Volver a eventos</a>
     </div>
-    <a class="btn btn-outline-secondary" asp-page="/Eventos">Volver a eventos</a>
 }
 else
 {
-    <div class="card shadow-sm" style="max-width: 640px;">
-        <div class="card-body">
-            <form method="post">
-                <div class="mb-3">
-                    <label class="form-label" asp-for="Entrada.EventoId">Evento</label>
-                    <select class="form-select" asp-for="Entrada.EventoId">
-                        <option value="0">Selecciona un evento...</option>
-                        @foreach (var evento in Model.Eventos)
-                        {
-                            <option value="@evento.Id">
-                                @evento.Nombre — @evento.FechaCelebracion.ToString("dd/MM/yyyy HH:mm") — Precio @evento.PrecioEntrada.ToString("0.00") — Disponibles: @evento.EntradasDisponibles
-                            </option>
-                        }
-                    </select>
-                    <span class="text-danger small" asp-validation-for="Entrada.EventoId"></span>
-                </div>
+    <div class="sale-layout">
+        <div class="panel">
+            <div class="panel-body">
+                <form method="post">
+                    <div class="mb-3">
+                        <label class="form-label" asp-for="Entrada.EventoId">Evento</label>
+                        <select class="form-select" asp-for="Entrada.EventoId">
+                            <option value="0" data-nombre="" data-fecha="" data-precio="0" data-disponibles="0">Selecciona un evento...</option>
+                            @foreach (var evento in Model.Eventos)
+                            {
+                                <option value="@evento.Id"
+                                        data-nombre="@evento.Nombre"
+                                        data-fecha="@evento.FechaCelebracion.ToString("dd/MM/yyyy HH:mm")"
+                                        data-precio="@evento.PrecioEntrada.ToString("0.00", CultureInfo.InvariantCulture)"
+                                        data-disponibles="@evento.EntradasDisponibles">
+                                    @evento.Nombre (@evento.FechaCelebracion.ToString("dd/MM/yyyy"))
+                                </option>
+                            }
+                        </select>
+                        <span class="text-danger small" asp-validation-for="Entrada.EventoId"></span>
+                    </div>
 
-                <div class="mb-3">
-                    <label class="form-label" asp-for="Entrada.Cantidad">Cantidad de entradas</label>
-                    <input class="form-control" asp-for="Entrada.Cantidad" type="number" min="1" step="1" value="@(Model.Entrada.Cantidad > 0 ? Model.Entrada.Cantidad : 1)" />
-                    <span class="text-danger small" asp-validation-for="Entrada.Cantidad"></span>
-                    @if (eventoSeleccionado is not null)
-                    {
-                        <div class="form-text">
-                            Precio: @eventoSeleccionado.PrecioEntrada.ToString("0.00") ·
-                            Capacidad: @eventoSeleccionado.CapacidadTotal ·
-                            Disponibles: @eventoSeleccionado.EntradasDisponibles
-                        </div>
-                    }
-                </div>
+                    <div class="mb-3">
+                        <label class="form-label" asp-for="Entrada.Cantidad">Cantidad de entradas</label>
+                        <input class="form-control" asp-for="Entrada.Cantidad" type="number" min="1" step="1" value="@(Model.Entrada.Cantidad > 0 ? Model.Entrada.Cantidad : 1)" />
+                        <span class="text-danger small" asp-validation-for="Entrada.Cantidad"></span>
+                    </div>
 
-                <button type="submit" class="btn btn-primary">Registrar venta</button>
-                <a class="btn btn-link" asp-page="/Eventos">Volver a eventos</a>
-            </form>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Registrar venta</button>
+                    </div>
+                </form>
+            </div>
         </div>
+
+        <aside class="sale-summary" aria-label="Resumen de la venta">
+            <div class="sale-summary-head">
+                <h2>Resumen</h2>
+                <span class="badge-estimated">Estimado</span>
+            </div>
+
+            <p class="sale-summary-empty" id="resumenVacio">Selecciona un evento para ver el detalle.</p>
+
+            <dl class="sale-summary-list" id="resumenContenido" hidden>
+                <div>
+                    <dt>Evento</dt>
+                    <dd id="resumenEvento"></dd>
+                </div>
+                <div>
+                    <dt>Fecha</dt>
+                    <dd id="resumenFecha"></dd>
+                </div>
+                <div>
+                    <dt>Precio</dt>
+                    <dd id="resumenPrecio"></dd>
+                </div>
+                <div>
+                    <dt>Disponibles</dt>
+                    <dd id="resumenDisponibles"></dd>
+                </div>
+                <div>
+                    <dt>Cantidad</dt>
+                    <dd id="resumenCantidad"></dd>
+                </div>
+            </dl>
+
+            <div class="sale-summary-total" id="resumenTotalBloque" hidden aria-live="polite">
+                <span>Total estimado</span>
+                <strong id="resumenTotal">0.00</strong>
+            </div>
+
+            <p class="sale-summary-note">El importe final se calcula y valida en el servidor al registrar la venta.</p>
+        </aside>
     </div>
 }
 
