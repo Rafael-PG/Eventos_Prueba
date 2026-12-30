@@ -1,0 +1,107 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Eventos.Application.DTOs;
+
+namespace Eventos.Web.Services;
+
+public class EventosApiClient
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    private readonly HttpClient _httpClient;
+
+    public EventosApiClient(HttpClient httpClient)
+    {
+        _httpClient = httpClient;
+    }
+
+    public async Task<(LoginResponse? Sesion, string? MensajeError)> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
+    {
+        HttpResponseMessage respuesta;
+
+        try
+        {
+            respuesta = await _httpClient.PostAsJsonAsync("api/auth/login", request, JsonOptions, cancellationToken);
+        }
+        catch (HttpRequestException)
+        {
+            return (null, "No se pudo conectar con la API. Verifica que el servidor esté en ejecución.");
+        }
+        catch (TaskCanceledException)
+        {
+            return (null, "La API tardó demasiado en responder. Intenta nuevamente.");
+        }
+
+        if (respuesta.IsSuccessStatusCode)
+        {
+            var sesion = await respuesta.Content.ReadFromJsonAsync<LoginResponse>(JsonOptions, cancellationToken);
+            return (sesion, sesion is null ? "La API devolvió una respuesta vacía." : null);
+        }
+
+        return (null, await LeerMensajeErrorAsync(respuesta, cancellationToken));
+    }
+
+    public async Task<(List<EventoDto>? Eventos, string? MensajeError)> ObtenerEventosAsync(bool soloVendibles, CancellationToken cancellationToken = default)
+    {
+        HttpResponseMessage respuesta;
+
+        try
+        {
+            var url = $"api/eventos?soloVendibles={(soloVendibles ? "true" : "false")}";
+            respuesta = await _httpClient.GetAsync(url, cancellationToken);
+        }
+        catch (HttpRequestException)
+        {
+            return (null, "No se pudo conectar con la API. Verifica que el servidor esté en ejecución.");
+        }
+        catch (TaskCanceledException)
+        {
+            return (null, "La API tardó demasiado en responder. Intenta nuevamente.");
+        }
+
+        if (respuesta.IsSuccessStatusCode)
+        {
+            var eventos = await respuesta.Content.ReadFromJsonAsync<List<EventoDto>>(JsonOptions, cancellationToken);
+            return (eventos ?? new List<EventoDto>(), null);
+        }
+
+        if (respuesta.StatusCode == HttpStatusCode.Unauthorized)
+            return (null, "Tu sesión expiró. Cierra sesión e inicia nuevamente.");
+
+        return (null, await LeerMensajeErrorAsync(respuesta, cancellationToken));
+    }
+
+    private static async Task<string> LeerMensajeErrorAsync(HttpResponseMessage respuesta, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var contenido = await respuesta.Content.ReadAsStringAsync(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(contenido))
+            {
+                using var documento = JsonDocument.Parse(contenido);
+                var raiz = documento.RootElement;
+
+                if (raiz.TryGetProperty("detail", out var detalle) &&
+                    detalle.GetString() is { Length: > 0 } mensaje)
+                {
+                    return mensaje;
+                }
+
+                if (raiz.TryGetProperty("title", out var titulo) &&
+                    titulo.GetString() is { Length: > 0 } encabezado)
+                {
+                    return encabezado;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return "Ocurrió un error al comunicarse con la API.";
+    }
+}

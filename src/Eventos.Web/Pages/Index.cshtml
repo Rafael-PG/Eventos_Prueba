@@ -1,10 +1,25 @@
 ﻿@page
 @model IndexModel
 @{
-    ViewData["Title"] = "Home page";
+    ViewData["Title"] = "Inicio";
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
-</div>
+@if (User.Identity?.IsAuthenticated == true)
+{
+    <div class="p-4 bg-light rounded-3 border">
+        <h1 class="h3 mb-2">Hola, @Model.NombreUsuario</h1>
+        <p class="mb-1">
+            Sesión iniciada como <span class="badge bg-primary">@Model.RolUsuario</span>
+        </p>
+        <p class="text-muted">Consulta el cupo y los eventos disponibles para vender.</p>
+        <a class="btn btn-primary" asp-page="/Eventos">Ver eventos</a>
+    </div>
+}
+else
+{
+    <div class="text-center py-5">
+        <h1 class="display-6">Venta de entradas para eventos</h1>
+        <p class="lead text-muted">Inicia sesión para vender o administrar entradas.</p>
+        <a class="btn btn-primary btn-lg" asp-page="/Account/Login">Iniciar sesión</a>
+    </div>
+}

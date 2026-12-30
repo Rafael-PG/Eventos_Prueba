@@ -1,0 +1,75 @@
+@page
+@model EventosModel
+@using Eventos.Domain.Enums
+@{
+    ViewData["Title"] = "Eventos";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+        <h1 class="h3 mb-1">@(Model.EsAdmin ? "Eventos registrados" : "Eventos disponibles")</h1>
+        <p class="text-muted mb-0">
+            @(Model.EsAdmin
+                ? "Todos los eventos y su cupo actual."
+                : "Eventos activos, con fecha futura y entradas disponibles.")
+        </p>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.MensajeError))
+{
+    <div class="alert alert-danger" role="alert">@Model.MensajeError</div>
+}
+else if (Model.Eventos.Count == 0)
+{
+    <div class="alert alert-info" role="alert">
+        No hay eventos @(Model.EsAdmin ? "registrados" : "disponibles para vender") por el momento.
+    </div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th>Evento</th>
+                    <th>Fecha</th>
+                    <th class="text-end">Precio</th>
+                    <th class="text-end">Capacidad</th>
+                    <th class="text-end">Vendidas</th>
+                    <th class="text-end">Disponibles</th>
+                    <th>Estado</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var evento in Model.Eventos)
+                {
+                    var finalizado = evento.FechaCelebracion <= DateTime.UtcNow;
+
+                    <tr>
+                        <td class="fw-semibold">@evento.Nombre</td>
+                        <td>@evento.FechaCelebracion.ToString("dd/MM/yyyy HH:mm")</td>
+                        <td class="text-end">@evento.PrecioEntrada.ToString("0.00")</td>
+                        <td class="text-end">@evento.CapacidadTotal</td>
+                        <td class="text-end">@evento.EntradasVendidas</td>
+                        <td class="text-end">@evento.EntradasDisponibles</td>
+                        <td>
+                            @if (evento.Estado == EstadoEvento.Inactivo)
+                            {
+                                <span class="badge bg-secondary">Inactivo</span>
+                            }
+                            else if (finalizado)
+                            {
+                                <span class="badge bg-danger">Finalizado</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-success">Disponible</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

@@ -1,0 +1,46 @@
+@page
+@model Eventos.Web.Pages.Account.LoginModel
+@{
+    ViewData["Title"] = "Iniciar sesión";
+}
+
+<div class="mx-auto mt-4" style="max-width: 420px;">
+    <div class="card shadow-sm">
+        <div class="card-body p-4">
+            <h1 class="h4 mb-3">Iniciar sesión</h1>
+
+            @if (!string.IsNullOrEmpty(Model.MensajeError))
+            {
+                <div class="alert alert-danger" role="alert">
+                    @Model.MensajeError
+                </div>
+            }
+
+            <form method="post">
+                <div class="mb-3">
+                    <label class="form-label" asp-for="Entrada.Email">Correo electrónico</label>
+                    <input class="form-control" asp-for="Entrada.Email" type="email" autocomplete="email" />
+                    <span class="text-danger small" asp-validation-for="Entrada.Email"></span>
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label" asp-for="Entrada.Password">Contraseña</label>
+                    <input class="form-control" asp-for="Entrada.Password" type="password" autocomplete="current-password" />
+                    <span class="text-danger small" asp-validation-for="Entrada.Password"></span>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100">Entrar</button>
+            </form>
+        </div>
+    </div>
+
+    <p class="text-muted small mt-3 mb-0">
+        Usuarios de prueba:<br />
+        <strong>Admin:</strong> admin@gmail.com / Admin123.<br />
+        <strong>Vendedor:</strong> vendedor@gmail.com / Vendedor123.
+    </p>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
