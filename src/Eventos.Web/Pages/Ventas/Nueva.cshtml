@@ -1,0 +1,70 @@
+@page
+@model Eventos.Web.Pages.Ventas.NuevaModel
+@{
+    ViewData["Title"] = "Nueva venta";
+    var ventaExitosa = TempData["VentaExitosa"] as string;
+    var eventoSeleccionado = Model.Eventos.FirstOrDefault(e => e.Id == Model.Entrada.EventoId);
+}
+
+<h1 class="h3 mb-3">Registrar venta</h1>
+
+@if (!string.IsNullOrEmpty(ventaExitosa))
+{
+    <div class="alert alert-success" role="alert">@ventaExitosa</div>
+}
+
+@if (!string.IsNullOrEmpty(Model.MensajeError))
+{
+    <div class="alert alert-danger" role="alert">@Model.MensajeError</div>
+}
+
+@if (Model.Eventos.Count == 0)
+{
+    <div class="alert alert-info" role="alert">
+        No hay eventos disponibles para vender por el momento.
+    </div>
+    <a class="btn btn-outline-secondary" asp-page="/Eventos">Volver a eventos</a>
+}
+else
+{
+    <div class="card shadow-sm" style="max-width: 640px;">
+        <div class="card-body">
+            <form method="post">
+                <div class="mb-3">
+                    <label class="form-label" asp-for="Entrada.EventoId">Evento</label>
+                    <select class="form-select" asp-for="Entrada.EventoId">
+                        <option value="0">Selecciona un evento...</option>
+                        @foreach (var evento in Model.Eventos)
+                        {
+                            <option value="@evento.Id">
+                                @evento.Nombre — @evento.FechaCelebracion.ToString("dd/MM/yyyy HH:mm") — Precio @evento.PrecioEntrada.ToString("0.00") — Disponibles: @evento.EntradasDisponibles
+                            </option>
+                        }
+                    </select>
+                    <span class="text-danger small" asp-validation-for="Entrada.EventoId"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" asp-for="Entrada.Cantidad">Cantidad de entradas</label>
+                    <input class="form-control" asp-for="Entrada.Cantidad" type="number" min="1" step="1" value="@(Model.Entrada.Cantidad > 0 ? Model.Entrada.Cantidad : 1)" />
+                    <span class="text-danger small" asp-validation-for="Entrada.Cantidad"></span>
+                    @if (eventoSeleccionado is not null)
+                    {
+                        <div class="form-text">
+                            Precio: @eventoSeleccionado.PrecioEntrada.ToString("0.00") ·
+                            Capacidad: @eventoSeleccionado.CapacidadTotal ·
+                            Disponibles: @eventoSeleccionado.EntradasDisponibles
+                        </div>
+                    }
+                </div>
+
+                <button type="submit" class="btn btn-primary">Registrar venta</button>
+                <a class="btn btn-link" asp-page="/Eventos">Volver a eventos</a>
+            </form>
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

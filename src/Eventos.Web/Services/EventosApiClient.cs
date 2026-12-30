@@ -45,6 +45,37 @@ public class EventosApiClient
         return (null, await LeerMensajeErrorAsync(respuesta, cancellationToken));
     }
 
+    public async Task<(VentaDto? Venta, string? MensajeError)> RegistrarVentaAsync(CrearVentaRequest request, CancellationToken cancellationToken = default)
+    {
+        HttpResponseMessage respuesta;
+
+        try
+        {
+            respuesta = await _httpClient.PostAsJsonAsync("api/ventas", request, JsonOptions, cancellationToken);
+        }
+        catch (HttpRequestException)
+        {
+            return (null, "No se pudo conectar con la API. Verifica que el servidor esté en ejecución.");
+        }
+        catch (TaskCanceledException)
+        {
+            return (null, "La API tardó demasiado en responder. Intenta nuevamente.");
+        }
+
+        if (respuesta.IsSuccessStatusCode)
+        {
+            var venta = await respuesta.Content.ReadFromJsonAsync<VentaDto>(JsonOptions, cancellationToken);
+            return venta is null
+                ? (null, "La API devolvió una respuesta vacía.")
+                : (venta, null);
+        }
+
+        if (respuesta.StatusCode == HttpStatusCode.Unauthorized)
+            return (null, "Tu sesión expiró. Cierra sesión e inicia nuevamente.");
+
+        return (null, await LeerMensajeErrorAsync(respuesta, cancellationToken));
+    }
+
     public async Task<(List<EventoDto>? Eventos, string? MensajeError)> ObtenerEventosAsync(bool soloVendibles, CancellationToken cancellationToken = default)
     {
         HttpResponseMessage respuesta;

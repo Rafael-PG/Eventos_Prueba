@@ -28,6 +28,12 @@
                             <li class="nav-item">
                                 <a class="nav-link text-dark" asp-area="" asp-page="/Eventos">Eventos</a>
                             </li>
+                            @if (User.IsInRole("Vendedor"))
+                            {
+                                <li class="nav-item">
+                                    <a class="nav-link text-dark" asp-area="" asp-page="/Ventas/Nueva">Nueva venta</a>
+                                </li>
+                            }
                         }
                     </ul>
                     <ul class="navbar-nav align-items-sm-center gap-sm-2">

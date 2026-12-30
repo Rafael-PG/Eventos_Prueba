@@ -39,6 +39,10 @@ else
                     <th class="text-end">Vendidas</th>
                     <th class="text-end">Disponibles</th>
                     <th>Estado</th>
+                    @if (!Model.EsAdmin)
+                    {
+                        <th>Acciones</th>
+                    }
                 </tr>
             </thead>
             <tbody>
@@ -67,6 +71,15 @@ else
                                 <span class="badge bg-success">Disponible</span>
                             }
                         </td>
+                        @if (!Model.EsAdmin)
+                        {
+                            <td>
+                                @if (!finalizado && evento.Estado == EstadoEvento.Activo && evento.EntradasDisponibles > 0)
+                                {
+                                    <a class="btn btn-sm btn-primary" asp-page="/Ventas/Nueva" asp-route-eventoId="@evento.Id">Vender</a>
+                                }
+                            </td>
+                        }
                     </tr>
                 }
             </tbody>
