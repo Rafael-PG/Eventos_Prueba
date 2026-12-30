@@ -106,6 +106,134 @@ public class EventosApiClient
         return (null, await LeerMensajeErrorAsync(respuesta, cancellationToken));
     }
 
+    public async Task<(EventoDto? Evento, string? MensajeError)> ObtenerEventoAsync(int id, CancellationToken cancellationToken = default)
+    {
+        HttpResponseMessage respuesta;
+
+        try
+        {
+            respuesta = await _httpClient.GetAsync($"api/eventos/{id}", cancellationToken);
+        }
+        catch (HttpRequestException)
+        {
+            return (null, "No se pudo conectar con la API. Verifica que el servidor esté en ejecución.");
+        }
+        catch (TaskCanceledException)
+        {
+            return (null, "La API tardó demasiado en responder. Intenta nuevamente.");
+        }
+
+        if (respuesta.IsSuccessStatusCode)
+        {
+            var evento = await respuesta.Content.ReadFromJsonAsync<EventoDto>(JsonOptions, cancellationToken);
+            return evento is null
+                ? (null, "La API devolvió una respuesta vacía.")
+                : (evento, null);
+        }
+
+        if (respuesta.StatusCode == HttpStatusCode.Unauthorized)
+            return (null, "Tu sesión expiró. Cierra sesión e inicia nuevamente.");
+
+        return (null, await LeerMensajeErrorAsync(respuesta, cancellationToken));
+    }
+
+    public async Task<(EventoDto? Evento, string? MensajeError)> CrearEventoAsync(CrearEventoRequest request, CancellationToken cancellationToken = default)
+    {
+        HttpResponseMessage respuesta;
+
+        try
+        {
+            respuesta = await _httpClient.PostAsJsonAsync("api/eventos", request, JsonOptions, cancellationToken);
+        }
+        catch (HttpRequestException)
+        {
+            return (null, "No se pudo conectar con la API. Verifica que el servidor esté en ejecución.");
+        }
+        catch (TaskCanceledException)
+        {
+            return (null, "La API tardó demasiado en responder. Intenta nuevamente.");
+        }
+
+        if (respuesta.IsSuccessStatusCode)
+        {
+            var evento = await respuesta.Content.ReadFromJsonAsync<EventoDto>(JsonOptions, cancellationToken);
+            return evento is null
+                ? (null, "La API devolvió una respuesta vacía.")
+                : (evento, null);
+        }
+
+        if (respuesta.StatusCode == HttpStatusCode.Unauthorized)
+            return (null, "Tu sesión expiró. Cierra sesión e inicia nuevamente.");
+
+        if (respuesta.StatusCode == HttpStatusCode.Forbidden)
+            return (null, "Solo un administrador puede gestionar eventos.");
+
+        return (null, await LeerMensajeErrorAsync(respuesta, cancellationToken));
+    }
+
+    public async Task<(EventoDto? Evento, string? MensajeError)> ActualizarEventoAsync(int id, ActualizarEventoRequest request, CancellationToken cancellationToken = default)
+    {
+        HttpResponseMessage respuesta;
+
+        try
+        {
+            respuesta = await _httpClient.PutAsJsonAsync($"api/eventos/{id}", request, JsonOptions, cancellationToken);
+        }
+        catch (HttpRequestException)
+        {
+            return (null, "No se pudo conectar con la API. Verifica que el servidor esté en ejecución.");
+        }
+        catch (TaskCanceledException)
+        {
+            return (null, "La API tardó demasiado en responder. Intenta nuevamente.");
+        }
+
+        if (respuesta.IsSuccessStatusCode)
+        {
+            var evento = await respuesta.Content.ReadFromJsonAsync<EventoDto>(JsonOptions, cancellationToken);
+            return evento is null
+                ? (null, "La API devolvió una respuesta vacía.")
+                : (evento, null);
+        }
+
+        if (respuesta.StatusCode == HttpStatusCode.Unauthorized)
+            return (null, "Tu sesión expiró. Cierra sesión e inicia nuevamente.");
+
+        if (respuesta.StatusCode == HttpStatusCode.Forbidden)
+            return (null, "Solo un administrador puede gestionar eventos.");
+
+        return (null, await LeerMensajeErrorAsync(respuesta, cancellationToken));
+    }
+
+    public async Task<(bool Exito, string? MensajeError)> DesactivarEventoAsync(int id, CancellationToken cancellationToken = default)
+    {
+        HttpResponseMessage respuesta;
+
+        try
+        {
+            respuesta = await _httpClient.DeleteAsync($"api/eventos/{id}", cancellationToken);
+        }
+        catch (HttpRequestException)
+        {
+            return (false, "No se pudo conectar con la API. Verifica que el servidor esté en ejecución.");
+        }
+        catch (TaskCanceledException)
+        {
+            return (false, "La API tardó demasiado en responder. Intenta nuevamente.");
+        }
+
+        if (respuesta.IsSuccessStatusCode)
+            return (true, null);
+
+        if (respuesta.StatusCode == HttpStatusCode.Unauthorized)
+            return (false, "Tu sesión expiró. Cierra sesión e inicia nuevamente.");
+
+        if (respuesta.StatusCode == HttpStatusCode.Forbidden)
+            return (false, "Solo un administrador puede gestionar eventos.");
+
+        return (false, await LeerMensajeErrorAsync(respuesta, cancellationToken));
+    }
+
     public async Task<(List<VentaDto>? Ventas, string? MensajeError)> ObtenerVentasAsync(CancellationToken cancellationToken = default)
     {
         HttpResponseMessage respuesta;

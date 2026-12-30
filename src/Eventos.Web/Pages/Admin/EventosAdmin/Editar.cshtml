@@ -1,0 +1,68 @@
+@page "/admin/eventos/editar"
+@model Eventos.Web.Pages.Admin.EventosAdmin.EditarModel
+@{
+    ViewData["Title"] = Model.EsEdicion ? "Editar evento" : "Nuevo evento";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <h1 class="h3 mb-0">@ViewData["Title"]</h1>
+    <a class="btn btn-outline-secondary" asp-page="/Admin/EventosAdmin/Index">Volver a eventos</a>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.MensajeError))
+{
+    <div class="alert alert-danger" role="alert">@Model.MensajeError</div>
+}
+
+<div class="card shadow-sm" style="max-width: 680px;">
+    <div class="card-body">
+        <form method="post">
+            <input type="hidden" asp-for="EventoId" />
+            <div asp-validation-summary="ModelOnly" class="text-danger small"></div>
+
+            <div class="mb-3">
+                <label class="form-label" asp-for="Entrada.Nombre">Nombre</label>
+                <input class="form-control" asp-for="Entrada.Nombre" maxlength="150" />
+                <span class="text-danger small" asp-validation-for="Entrada.Nombre"></span>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label" asp-for="Entrada.FechaCelebracion">Fecha de celebración</label>
+                <input class="form-control" asp-for="Entrada.FechaCelebracion" type="datetime-local" step="60"
+                       asp-format="{0:yyyy-MM-ddTHH:mm}" />
+                <span class="text-danger small" asp-validation-for="Entrada.FechaCelebracion"></span>
+                <div class="form-text">Debe ser una fecha futura.</div>
+            </div>
+
+            <div class="row">
+                <div class="col-sm-6 mb-3">
+                    <label class="form-label" asp-for="Entrada.PrecioEntrada">Precio de la entrada</label>
+                    <input class="form-control" asp-for="Entrada.PrecioEntrada" type="number" min="0.01" step="0.01" />
+                    <span class="text-danger small" asp-validation-for="Entrada.PrecioEntrada"></span>
+                </div>
+
+                <div class="col-sm-6 mb-3">
+                    <label class="form-label" asp-for="Entrada.CapacidadTotal">Capacidad total</label>
+                    <input class="form-control" asp-for="Entrada.CapacidadTotal" type="number" min="1" step="1" />
+                    <span class="text-danger small" asp-validation-for="Entrada.CapacidadTotal"></span>
+                    @if (Model.EventoActual is not null)
+                    {
+                        <div class="form-text">
+                            Entradas vendidas actualmente: @Model.EventoActual.EntradasVendidas.
+                            La capacidad no puede ser menor.
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">
+                @(Model.EsEdicion ? "Guardar cambios" : "Crear evento")
+            </button>
+            <a class="btn btn-link" asp-page="/Admin/EventosAdmin/Index">Cancelar</a>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

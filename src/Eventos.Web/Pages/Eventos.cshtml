@@ -14,6 +14,10 @@
                 : "Eventos activos, con fecha futura y entradas disponibles.")
         </p>
     </div>
+    @if (Model.EsAdmin)
+    {
+        <a class="btn btn-primary" asp-page="/Admin/EventosAdmin/Index">Administrar eventos</a>
+    }
 </div>
 
 @if (!string.IsNullOrEmpty(Model.MensajeError))

@@ -5,7 +5,7 @@ Sistema de gestión de eventos y venta de entradas compuesto por una **API REST*
 - **Backend / API:** ASP.NET Core Web API (.NET 10), JWT Bearer, Swagger/OpenAPI, Serilog, manejo centralizado de errores con `ProblemDetails`.
 - **Web:** ASP.NET Core Razor Pages (.NET 10), autenticación por cookie que reenvía el JWT a la API, Bootstrap.
 - **Datos:** SQL Server / LocalDB, EF Core para consultas y **Dapper** para invocar los store procedures de ventas.
-- **Pruebas:** xUnit (15 pruebas unitarias).
+- **Pruebas:** xUnit (24 pruebas unitarias).
 
 ---
 
@@ -17,14 +17,15 @@ Sistema de gestión de eventos y venta de entradas compuesto por una **API REST*
 |---|---|---|
 | Autenticación | Login con JWT y roles `Admin` y `Vendedor` | `POST /api/auth/login`, `JwtTokenService`, login web con cookie |
 | Eventos | Listado de eventos con datos de ejemplo, cupo calculado y filtro de vendibles | `GET /api/eventos`, seed con 3 eventos, UI `/Eventos` |
+| Administración de eventos | CRUD para Admin: crear, editar y desactivar (baja lógica) con validaciones de fecha futura y de capacidad frente a entradas vendidas | `POST`/`PUT`/`DELETE /api/eventos`, `EventoService`, UI `/admin/eventos` |
 | Registro de ventas | Venta mediante store procedure con control de cupo y cálculo de importe en servidor | `dbo.usp_RegistrarVenta` invocado con Dapper desde `VentaService`; `POST /api/ventas`; UI `/Ventas/Nueva` |
 | Anulación de ventas | Anulación lógica una sola vez, devolviendo el cupo; solo `Admin` | `dbo.usp_AnularVenta`; `POST /api/ventas/{id}/anular`; botón en `/Ventas` |
 | Gestión de ventas | El Vendedor ve solo sus ventas; el Admin ve todas y puede anular | `GET /api/ventas`, página `/Ventas` |
-| Pruebas | 15 pruebas unitarias | `tests/Eventos.UnitTests` (`dotnet test`) |
+| Pruebas | 24 pruebas unitarias | `tests/Eventos.UnitTests` (`dotnet test`) |
 | Documentación de la API | Swagger/OpenAPI en `/swagger` (entorno Development) con Authorize para Bearer | Swashbuckle |
 | Errores y logs | Manejo centralizado con `ProblemDetails` y `traceId`; Serilog a consola y archivo rotativo diario | `ManejadorErroresMiddleware`, `src/Eventos.Api/logs/` |
 
-La interfaz web incluye la pantalla de **ventas** (el Vendedor ve sus propias ventas y el Admin ve todas y puede anular) para operar las reglas de negocio de roles desde el navegador.
+La interfaz web incluye la pantalla de **ventas** (el Vendedor ve sus propias ventas y el Admin ve todas y puede anular) y la de **administración de eventos** para el Admin (crear, editar y desactivar) para operar las reglas de negocio de roles desde el navegador.
 
 ### Aspectos técnicos
 
@@ -37,14 +38,17 @@ La interfaz web incluye la pantalla de **ventas** (el Vendedor ve sus propias ve
 | Scripts de base de datos | `database/01_schema.sql`, `02_stored_procedures.sql`, `03_seed.sql` |
 | Datos de ejemplo | `database/03_seed.sql`: 1 Admin, 2 Vendedores y 3 eventos (activo con cupo 5, inactivo y con fecha pasada) |
 | Store procedures sin SQL dinámico | `usp_RegistrarVenta` / `usp_AnularVenta` con Dapper y parámetros tipados |
-| Interfaz de usuario | Login, listado de eventos con entradas disponibles, formulario de venta y pantalla de ventas; el Vendedor recibe aviso de éxito o el detalle del error |
+| Interfaz de usuario | Login, listado de eventos con entradas disponibles, administración de eventos para Admin, formulario de venta y pantalla de ventas; los avisos muestran el éxito o el detalle del error de la API |
 | Secretos y archivos generados | `.gitignore` cubre `bin/`, `obj/`, `.vs/`, `logs/`, `*.user`, `appsettings.*.Local.json` y `.env`; `Jwt:Key` se guarda en **user-secrets** |
 
 ### Reglas de negocio
 
 | Regla | Implementación |
 |---|---|
-| Evento: nombre, fecha, precio, capacidad total y estado (Activo/Inactivo) | Tabla `dbo.Eventos` con restricciones `CHECK` |
+| Evento: nombre, fecha, precio, capacidad total y estado (Activo/Inactivo) | Tabla `dbo.Eventos` con restricciones `CHECK`; validaciones también en los DTOs y en `EventoService` |
+| Admin crea y edita eventos; el evento nuevo nace `Activo` y con fecha futura | `POST /api/eventos` valida fecha > ahora y crea en estado `Activo`; `PUT /api/eventos/{id}` actualiza nombre, fecha, precio y capacidad |
+| La capacidad de un evento no puede quedar por debajo de las entradas ya vendidas | `PUT /api/eventos/{id}` bloquea la fila del evento con `UPDLOCK, HOLDLOCK`, suma las ventas `Confirmada` y responde `409 CAPACIDAD_MENOR_A_VENDIDAS` si la nueva capacidad es menor |
+| Desactivar un evento es una baja lógica | `DELETE /api/eventos/{id}` cambia `Estado` a `Inactivo` sin borrar el registro ni sus ventas; es idempotente (repetir la llamada responde `204`) |
 | Venta: evento, cantidad, importe total, vendedor y fecha | Tabla `dbo.Ventas`; `ImporteTotal` y `FechaVenta` calculados/registrados por el servidor |
 | Una venta se anula una sola vez y devuelve el cupo; sin borrado físico | Actualización lógica `Estado = 'Anulada'` con `FechaAnulacion` y `AnuladaPorUsuarioId`; la condición `Estado = 'Confirmada'` en el `UPDATE` garantiza una sola anulación |
 | Admin administra eventos y anula ventas; Vendedor consulta eventos, vende y ve sus ventas | Endpoints con roles; Web también muestra/oculta acciones según rol; reglas reforzadas en API y UI |
@@ -195,7 +199,7 @@ dotnet run --project src\Eventos.Web --launch-profile http
 dotnet test tests\Eventos.UnitTests\Eventos.UnitTests.csproj
 ```
 
-Resultado esperado: **15 pruebas superadas, 0 erróneas**. (También funciona `dotnet test EventosTickets.sln`; el proyecto de integración aún no contiene pruebas.)
+Resultado esperado: **24 pruebas superadas, 0 erróneas**. (También funciona `dotnet test EventosTickets.sln`; el proyecto de integración aún no contiene pruebas.)
 
 ---
 
@@ -230,7 +234,9 @@ Las contraseñas se guardan **hasheadas con PBKDF2** (`PasswordHasher<Usuario>` 
 | `/Account/Login` | Anónimo | Login contra la API; crea la cookie `Eventos.Web.Auth` (1 hora) con los roles y el JWT |
 | `/Account/Logout` | Autenticado | POST que cierra la sesión de cookie |
 | `/Account/AccessDenied` | Autenticado | Página de acceso denegado cuando un rol intenta una acción no permitida |
-| `/Eventos` | Admin y Vendedor | Listado de eventos: Admin ve todos; Vendedor solo los vendibles y con botón "Vender" |
+| `/Eventos` | Admin y Vendedor | Listado de eventos: Admin ve todos (con acceso a "Administrar eventos"); Vendedor solo los vendibles y con botón "Vender" |
+| `/admin/eventos` | Solo Admin | Administración de eventos: listado completo con botones "Editar" y "Desactivar" (desactivación lógica con confirmación) |
+| `/admin/eventos/editar` | Solo Admin | Formulario para crear un evento nuevo o editar uno existente (`?id=`): nombre, fecha futura, precio y capacidad; muestra las entradas vendidas al editar |
 | `/Ventas/Nueva` | Solo Vendedor | Formulario de venta (evento + cantidad), con preselección por `?eventoId=` y avisos de éxito/error |
 | `/Ventas` | Admin y Vendedor | "Mis ventas" para Vendedor (solo las suyas); "Ventas" para Admin (todas, con botón "Anular" solo en ventas confirmadas) |
 
@@ -241,6 +247,7 @@ Flujo de autenticación web:
 3. `BearerTokenHandler` (DelegatingHandler) lee `access_token` de la cookie y lo añade como `Authorization: Bearer <token>` en cada llamada a la API.
 4. Al anular, el handler `OnPostAnularAsync` de `/Ventas` verifica `User.IsInRole("Admin")` (si no, `Forbid()` → `AccessDenied`), llama a `POST /api/ventas/{id}/anular` y muestra el resultado con `TempData` (patrón PRG).
 5. La UI solo muestra el botón "Anular" al Admin, pero la seguridad real está en la API: un Vendedor con token que llame directo recibe `403`.
+6. De forma análoga, `/admin/eventos` y `/admin/eventos/editar` tienen `[Authorize(Roles = "Admin")]` y sus handlers verifican el rol antes de llamar a la API; el enlace "Administrar eventos" solo se muestra al Admin. Un Vendedor que entre por URL es redirigido a `/Account/AccessDenied`.
 
 Mensajes al Vendedor en el formulario de venta:
 
@@ -264,6 +271,9 @@ Mensajes al Vendedor en el formulario de venta:
 | `GET` | `/api/auth/me` | Autenticado | `200` `UsuarioSesionDto` | `401` |
 | `GET` | `/api/eventos?soloVendibles=false` | Admin, Vendedor | `200` `EventoDto[]` | `401`, `403` |
 | `GET` | `/api/eventos/{id}` | Admin, Vendedor | `200` `EventoDto` | `401`, `403`, `404` `EVENTO_NO_ENCONTRADO` |
+| `POST` | `/api/eventos` | Solo Admin | `201` `EventoDto` + `Location` | `400`, `401`, `403` |
+| `PUT` | `/api/eventos/{id}` | Solo Admin | `200` `EventoDto` | `400`, `401`, `403`, `404` `EVENTO_NO_ENCONTRADO`, `409` `CAPACIDAD_MENOR_A_VENDIDAS` |
+| `DELETE` | `/api/eventos/{id}` | Solo Admin | `204` (sin cuerpo) | `401`, `403`, `404` `EVENTO_NO_ENCONTRADO` |
 | `GET` | `/api/ventas` | Admin, Vendedor | `200` `VentaDto[]` | `401`, `403` |
 | `GET` | `/api/ventas/{id}` | Admin, Vendedor | `200` `VentaDto` | `401`, `403`, `404` `VENTA_NO_ENCONTRADA` |
 | `POST` | `/api/ventas` | Solo Vendedor | `201` `VentaDto` + `Location` | `400`, `401`, `403`, `404` `EVENTO_NO_ENCONTRADO`, `409` `EVENTO_INACTIVO` / `EVENTO_FINALIZADO` / `SIN_CUPO` |
@@ -273,19 +283,21 @@ Cualquier endpoint puede devolver `500` ante un error no controlado (`ERROR_INTE
 
 ### Por qué se eligió cada verbo y código HTTP
 
-- **`200 OK`**: lecturas exitosas, login y anulación exitosa. En `POST /api/auth/login` no se crea un recurso persistente (el token es una credencial), por eso 200 y no 201. En la anulación se devuelve la venta actualizada para que el cliente tenga el nuevo estado sin otra llamada.
-- **`201 Created`**: `POST /api/ventas` crea una venta; se devuelve el recurso creado y la cabecera `Location: /api/ventas/{id}`.
-- **`400 Bad Request`**: el cliente envió datos inválidos o mal formados: JSON inválido, `eventoId`/`cantidad` fuera de rango (`[Range(1, ...)]` en `CrearVentaRequest`), email con formato inválido en login, o el código `DATOS_INVALIDOS` del store procedure.
+- **`200 OK`**: lecturas exitosas, login, actualización de evento (`PUT /api/eventos/{id}`) y anulación exitosa. En `POST /api/auth/login` no se crea un recurso persistente (el token es una credencial), por eso 200 y no 201. En la anulación se devuelve la venta actualizada para que el cliente tenga el nuevo estado sin otra llamada.
+- **`201 Created`**: `POST /api/ventas` crea una venta y `POST /api/eventos` crea un evento; se devuelve el recurso creado y la cabecera `Location` (`/api/ventas/{id}` o `/api/eventos/{id}`).
+- **`204 No Content`**: `DELETE /api/eventos/{id}` desactiva el evento y no devuelve cuerpo. Es idempotente: si el evento ya estaba `Inactivo` vuelve a responder `204`; si no existe, `404`.
+- **`400 Bad Request`**: el cliente envió datos inválidos o mal formados: JSON inválido, `eventoId`/`cantidad` fuera de rango (`[Range(1, ...)]` en `CrearVentaRequest`), email con formato inválido en login, datos inválidos al crear/editar eventos (nombre vacío, precio o capacidad no positivos, fecha faltante) o fecha de celebración no futura (`DATOS_INVALIDOS`), o el código `DATOS_INVALIDOS` del store procedure.
 - **`401 Unauthorized`**: no hay token, el token es inválido o expiró (`NO_AUTENTICADO`), o las credenciales de login son incorrectas (`CREDENCIALES_INVALIDAS`). En el login se usa 401 porque la autenticación falló.
-- **`403 Forbidden`**: el usuario está autenticado pero su rol no permite la acción (`SIN_PERMISO`): un Admin intenta crear una venta, o un Vendedor intenta anular. Es 403 y no 401 porque la identidad sí es válida; lo que falta es permiso.
-- **`404 Not Found`**: el recurso no existe (`EVENTO_NO_ENCONTRADO`, `VENTA_NO_ENCONTRADA`). En `GET /api/ventas/{id}` un Vendedor que pide una venta ajena recibe `404` (y no `403`) para no revelar si el id existe; además, `ventaId` inexistente al anular también es `404`.
+- **`403 Forbidden`**: el usuario está autenticado pero su rol no permite la acción (`SIN_PERMISO`): un Admin intenta crear una venta, o un Vendedor intenta anular o crear/editar/desactivar eventos. Es 403 y no 401 porque la identidad sí es válida; lo que falta es permiso.
+- **`404 Not Found`**: el recurso no existe (`EVENTO_NO_ENCONTRADO`, `VENTA_NO_ENCONTRADA`). En `GET /api/ventas/{id}` un Vendedor que pide una venta ajena recibe `404` (y no `403`) para no revelar si el id existe; además, `ventaId` inexistente al anular o `eventoId` inexistente al editar/desactivar también es `404`.
 - **`409 Conflict`**: la petición es válida pero choca con el estado actual del recurso/regla de negocio:
   - `EVENTO_INACTIVO`: el evento está en estado `Inactivo`.
   - `EVENTO_FINALIZADO`: la fecha de celebración ya pasó.
   - `SIN_CUPO`: la cantidad solicitada supera las entradas disponibles.
   - `VENTA_YA_ANULADA`: la venta ya había sido anulada (solo se permite una vez).
+  - `CAPACIDAD_MENOR_A_VENDIDAS`: al editar un evento se intenta fijar una capacidad menor a las entradas ya vendidas (confirmadas).
 - **`500 Internal Server Error`**: error inesperado no controlado; el middleware registra el error con Serilog y responde `ProblemDetails` con `codigo = "ERROR_INTERNO"` y `traceId` para correlacionar con los logs, sin filtrar detalles internos.
-- **Verbos:** se usan `GET` para consultas idempotentes y `POST` para crear recursos y para la acción de anular (`POST /api/ventas/{id}/anular`), ya que la anulación es una **transición de estado/acción** sobre un subrecurso, no un reemplazo completo (`PUT`) ni un borrado físico (`DELETE`; la anulación es lógica y conserva el registro).
+- **Verbos:** se usan `GET` para consultas idempotentes, `POST` para crear recursos (`/api/ventas`, `/api/eventos`) y para la acción de anular (`POST /api/ventas/{id}/anular`), ya que la anulación es una **transición de estado/acción** sobre un subrecurso, no un reemplazo completo (`PUT`) ni un borrado físico; `PUT /api/eventos/{id}` reemplaza los datos editables del evento; `DELETE /api/eventos/{id}` desactiva lógicamente el evento (no borra el registro ni sus ventas), por eso se usa `DELETE` aunque el estado resultante sea `Inactivo`.
 
 ### Formato de los DTOs
 
@@ -308,6 +320,14 @@ Cualquier endpoint puede devolver `500` ante un error no controlado (`ERROR_INTE
   "entradasVendidas": 2, "entradasDisponibles": 3, "estado": "Activo"
 }
 
+// CrearEventoRequest y ActualizarEventoRequest (mismo body)
+{
+  "nombre": "Concierto de prueba",
+  "fechaCelebracion": "2027-02-15T20:00:00",
+  "precioEntrada": 50.00,
+  "capacidadTotal": 100
+}
+
 // CrearVentaRequest (único body aceptado; no se aceptan importe ni vendedorId)
 { "eventoId": 1, "cantidad": 2 }
 
@@ -324,6 +344,7 @@ Comportamiento por rol en consultas:
 
 - `GET /api/ventas` y `GET /api/ventas/{id}`: si el rol es `Vendedor`, se filtra por el `sub` del token (solo ve sus propias ventas); si es `Admin`, no se filtra (ve todas).
 - `GET /api/eventos`: `soloVendibles` por defecto es `false`. Con `true` devuelve solo eventos `Activo`, con fecha futura y cupo disponible. La Web envía `true` para Vendedor y `false` para Admin.
+- `POST /api/eventos` crea el evento siempre en estado `Activo` (no se recibe `Estado` desde el cliente); `PUT /api/eventos/{id}` actualiza nombre, fecha, precio y capacidad sin cambiar el estado; `DELETE /api/eventos/{id}` lo pasa a `Inactivo`.
 - `entradasVendidas` / `entradasDisponibles`: se calculan en la consulta a partir de las ventas `Confirmada` (las `Anulada` no ocupan cupo).
 
 ---
@@ -446,13 +467,14 @@ Ambos usan `SET NOCOUNT ON; SET XACT_ABORT ON;`, `BEGIN TRY/BEGIN CATCH` con `RO
 - **Arquitectura en capas** (`Domain` → `Application` → `Infrastructure` → `Api`/`Web`), con interfaces en `Application` e implementaciones en `Infrastructure`. Los controladores no conocen EF Core ni Dapper.
 - **EF Core para consultas y Dapper para store procedures**: las lecturas se expresan con LINQ (`AsNoTracking`) y las operaciones críticas de venta/anulación se delegan a SQL Server para que la transacción, el bloqueo y la validación de cupo vivan en la base de datos.
 - **Cupo calculado, no almacenado**: no existe columna "disponibles"; se calcula como `CapacidadTotal - SUM(Cantidad de ventas Confirmadas)`. Así es imposible que el cupo quede desincronizado tras una anulación. El índice `IX_Ventas_EventoId_Estado` acelera ese cálculo.
-- **Concurrencia**: `UPDLOCK, HOLDLOCK` sobre la fila del evento serializa las operaciones por evento; es la garantía contra sobreventa cuando llegan ventas casi simultáneas o anulaciones concurrentes.
+- **Concurrencia**: `UPDLOCK, HOLDLOCK` sobre la fila del evento serializa las operaciones por evento; es la garantía contra sobreventa cuando llegan ventas casi simultáneas, anulaciones concurrentes o se edita la capacidad de un evento mientras hay ventas en curso.
 - **Anulación lógica**: la venta nunca se borra. `CK_Ventas_Anulacion` obliga a que una venta anulada tenga `FechaAnulacion` y `AnuladaPorUsuarioId`, y que una confirmada no los tenga. El `WHERE Estado = 'Confirmada'` garantiza una sola anulación.
+- **Administración de eventos (solo Admin)**: `POST` crea el evento en estado `Activo` con fecha futura; `PUT` actualiza nombre, fecha, precio y capacidad sin tocar el estado; `DELETE` es una baja lógica (`Estado = 'Inactivo'`) idempotente que conserva ventas e historial. En la edición se bloquea la fila del evento con `UPDLOCK, HOLDLOCK` y se valida que la nueva capacidad no sea menor a las entradas confirmadas (`409 CAPACIDAD_MENOR_A_VENDIDAS`).
 - **Seguridad de negocio en servidor**: el body de venta solo acepta `eventoId` y `cantidad`; el vendedor sale del JWT y el importe se calcula en el SP. Cualquier campo extra como `importeTotal` o `vendedorId` se ignora.
 - **Roles en tres capas**: API (`[Authorize(Roles = ...)]` + 403), Web (`[Authorize]` en páginas + verificación en handlers) y UI (botones/enlaces solo para el rol correspondiente). Ocultar un botón no es seguridad; la API siempre valida.
 - **JWT + cookie en la Web**: la API emite el JWT; la Web no lo expone al navegador como token manejado por JS, sino que lo guarda en un claim de la cookie de autenticación (HttpOnly por defecto) y lo reenvía con un `DelegatingHandler`. El JWT expira en 60 minutos; la cookie se configura con la misma expiración.
 - **Respuestas de error consistentes**: `ProblemDetails` con `codigo` y `traceId`; 401/403 personalizados en `JwtBearerEvents`; middleware de errores 500; Serilog con logs diarios rotativos (7 días) en `logs/`.
-- **DTOs y validación**: entidades nunca se exponen; validaciones con DataAnnotations en los DTOs de entrada (`LoginRequest`, `CrearVentaRequest`) y validaciones de negocio en el SP.
+- **DTOs y validación**: entidades nunca se exponen; validaciones con DataAnnotations en los DTOs de entrada (`LoginRequest`, `CrearVentaRequest`, `CrearEventoRequest`, `ActualizarEventoRequest`) y validaciones de negocio en `EventoService` (fecha futura, capacidad frente a vendidas) y en los store procedures de ventas (cupo, estado, fecha).
 - **Scripts SQL idempotentes**: `01_schema.sql` crea objetos solo si no existen; `02_stored_procedures.sql` usa `CREATE OR ALTER`; `03_seed.sql` inserta solo si no existe el usuario/evento. Se pueden ejecutar varias veces.
 - **Datos de prueba útiles para las reglas**: el seed incluye un evento activo con cupo 5 (para probar el límite), uno inactivo y uno con fecha pasada.
 - **Secretos fuera del repositorio**: la clave JWT se configura con `dotnet user-secrets` (almacén local fuera del repo) y `appsettings.Development.json` ya no contiene secretos. `.gitignore` excluye `bin/`, `obj/`, `.vs/`, `logs/`, `*.user`, `appsettings.*.Local.json` y `.env`.
@@ -461,7 +483,7 @@ Ambos usan `SET NOCOUNT ON; SET XACT_ABORT ON;`, `BEGIN TRY/BEGIN CATCH` con `RO
 - **Swagger solo en Development** para no exponer la documentación en producción.
 - **Asincronía completa**: todos los accesos a BD y HTTP reciben `CancellationToken`; no hay `.Result` ni `.Wait()`; los `HttpClient` se tipan con `AddHttpClient<EventosApiClient>`.
 - **Enums como string** en JSON (`JsonStringEnumConverter` en API y en el cliente Web) para que las respuestas sean legibles (`"Confirmada"`, no `0`).
-- **UI sin JavaScript complejo**: Razor Pages con post-redirect-get (`TempData`) para mensajes, validación de formularios y confirmación nativa al anular. El Vendedor no ve acciones que no le corresponden y el Admin no ve "Nueva venta".
+- **UI sin JavaScript complejo**: Razor Pages con post-redirect-get (`TempData`) para mensajes, validación de formularios y confirmación nativa al anular o desactivar. El Vendedor no ve acciones que no le corresponden, el Admin no ve "Nueva venta" y solo el Admin ve "Administrar eventos".
 
 ---
 
@@ -473,12 +495,13 @@ Proyecto: `tests/Eventos.UnitTests` (xUnit). Ejecución:
 dotnet test tests\Eventos.UnitTests\Eventos.UnitTests.csproj
 ```
 
-Cobertura actual (**15 casos**):
+Cobertura actual (**24 casos**):
 
 - `JwtTokenServiceTests` (3): el token incluye los claims del usuario y del rol; expira en los minutos configurados; el token es válido con la configuración y conserva el rol al validarlo.
 - `SeedPasswordTests` (4): los hashes PBKDF2 del seed corresponden a las contraseñas documentadas y rechazan contraseñas incorrectas.
 - `ResultadoTests` (3): construcción correcta de `Resultado<T>.Ok` y `Resultado<T>.Error` (bandera, código, mensaje y valor).
 - `CrearVentaRequestValidationTests` (5): datos válidos no generan errores; `cantidad` y `eventoId` no positivos son rechazados por las validaciones.
+- `EventoRequestValidationTests` (9): datos válidos de creación/edición no generan errores; nombre vacío o mayor a 150 caracteres, fecha nula, precio no positivo y capacidad no positiva son rechazados.
 
 El proyecto `tests/Eventos.IntegrationTests` está creado y referenciado en la solución, pero **aún no contiene pruebas**: queda como pendiente recomendado (ver abajo) para cubrir con base de datos real el registro, el cupo, la anulación doble, los roles y la concurrencia.
 
@@ -498,8 +521,7 @@ El proyecto `tests/Eventos.IntegrationTests` está creado y referenciado en la s
 
 ## Pendientes y próximos pasos
 
-- [ ] **Pruebas de integración** contra API + SQL Server real: login/roles, venta exitosa (importe y cupo), exceder cupo (`409 SIN_CUPO`), anulación devuelve cupo, doble anulación (`409`), visibilidad por rol y ventas concurrentes (por ejemplo, 10 ventas simultáneas de 1 entrada con cupo 5 deben confirmar solo 5). El proyecto `Eventos.IntegrationTests` ya existe vacío.
-- [ ] **CRUD completo de eventos** para Admin (crear, editar, desactivar) en API y UI, con validaciones (precio > 0, capacidad > 0, fecha futura, etc.).
+- [ ] **Pruebas de integración** contra API + SQL Server real: login/roles, venta exitosa (importe y cupo), exceder cupo (`409 SIN_CUPO`), anulación devuelve cupo, doble anulación (`409`), visibilidad por rol, CRUD de eventos (`401`/`403`/`404`/`409 CAPACIDAD_MENOR_A_VENDIDAS`) y ventas concurrentes (por ejemplo, 10 ventas simultáneas de 1 entrada con cupo 5 deben confirmar solo 5). El proyecto `Eventos.IntegrationTests` ya existe vacío.
 - [ ] **Filtro de eventos por nombre y fecha con paginación resuelta en BD** (`OFFSET/FETCH` o store procedure); el esquema ya tiene los índices `IX_Eventos_Nombre` e `IX_Eventos_FechaCelebracion`.
 - [ ] **Pulido responsive** de todas las pantallas (revisión en móvil de navbar, tablas y formularios).
 - [ ] Opcional: reescribir historial para eliminar del todo la clave de desarrollo antigua (ya rotada e inservible) si se desea un historial sin rastro de ella.
@@ -508,7 +530,7 @@ El proyecto `tests/Eventos.IntegrationTests` está creado y referenciado en la s
 ### Alcance no incluido en esta versión
 
 - Despliegue en la nube, refresh tokens y reseteo de contraseña.
-- Eliminaciones físicas (las ventas se anulan lógicamente).
+- Eliminaciones físicas (las ventas se anulan y los eventos se desactivan lógicamente).
 
 ---
 

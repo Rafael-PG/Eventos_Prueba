@@ -1,3 +1,5 @@
+using Eventos.Application.Common;
+using Eventos.Application.DTOs;
 using Eventos.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -29,10 +31,57 @@ public class EventosController : ApiControllerBase
 
         if (evento is null)
         {
-            return Problema(StatusCodes.Status404NotFound, "EVENTO_NO_ENCONTRADO",
+            return Problema(StatusCodes.Status404NotFound, CodigosResultado.EventoNoEncontrado,
                 "Evento no encontrado", "No existe un evento con el id indicado.");
         }
 
         return Ok(evento);
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> Crear([FromBody] CrearEventoRequest request, CancellationToken cancellationToken)
+    {
+        var resultado = await _eventoService.CrearAsync(request, cancellationToken);
+
+        if (!resultado.Exitoso)
+            return MapearError(resultado.Codigo, resultado.Mensaje);
+
+        return CreatedAtAction(nameof(ObtenerPorId), new { id = resultado.Valor!.Id }, resultado.Valor);
+    }
+
+    [HttpPut("{id:int}")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> Actualizar(int id, [FromBody] ActualizarEventoRequest request, CancellationToken cancellationToken)
+    {
+        var resultado = await _eventoService.ActualizarAsync(id, request, cancellationToken);
+
+        if (!resultado.Exitoso)
+            return MapearError(resultado.Codigo, resultado.Mensaje);
+
+        return Ok(resultado.Valor);
+    }
+
+    [HttpDelete("{id:int}")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> Desactivar(int id, CancellationToken cancellationToken)
+    {
+        var resultado = await _eventoService.DesactivarAsync(id, cancellationToken);
+
+        if (!resultado.Exitoso)
+            return MapearError(resultado.Codigo, resultado.Mensaje);
+
+        return NoContent();
+    }
+
+    private ObjectResult MapearError(string codigo, string mensaje)
+    {
+        return codigo switch
+        {
+            CodigosResultado.DatosInvalidos => Problema(StatusCodes.Status400BadRequest, codigo, "Datos inválidos", mensaje),
+            CodigosResultado.EventoNoEncontrado => Problema(StatusCodes.Status404NotFound, codigo, "Evento no encontrado", mensaje),
+            CodigosResultado.CapacidadMenorAVendidas => Problema(StatusCodes.Status409Conflict, codigo, "Capacidad insuficiente", mensaje),
+            _ => Problema(StatusCodes.Status400BadRequest, codigo, "No se pudo completar la operación", mensaje)
+        };
     }
 }

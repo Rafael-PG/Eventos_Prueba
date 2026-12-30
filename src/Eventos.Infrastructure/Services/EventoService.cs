@@ -1,5 +1,7 @@
+using Eventos.Application.Common;
 using Eventos.Application.DTOs;
 using Eventos.Application.Interfaces;
+using Eventos.Domain.Entities;
 using Eventos.Domain.Enums;
 using Eventos.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -71,5 +73,85 @@ public class EventoService : IEventoService
                 Estado = e.Estado
             })
             .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<Resultado<EventoDto>> CrearAsync(CrearEventoRequest request, CancellationToken cancellationToken = default)
+    {
+        var fecha = request.FechaCelebracion!.Value;
+        if (fecha <= DateTime.UtcNow)
+            return Resultado<EventoDto>.Error(CodigosResultado.DatosInvalidos, "La fecha de celebración debe ser futura.");
+
+        var evento = new Evento
+        {
+            Nombre = request.Nombre.Trim(),
+            FechaCelebracion = fecha,
+            PrecioEntrada = request.PrecioEntrada,
+            CapacidadTotal = request.CapacidadTotal,
+            Estado = EstadoEvento.Activo
+        };
+
+        _context.Eventos.Add(evento);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        var creado = await ObtenerPorIdAsync(evento.Id, cancellationToken);
+        return Resultado<EventoDto>.Ok(creado!);
+    }
+
+    public async Task<Resultado<EventoDto>> ActualizarAsync(int id, ActualizarEventoRequest request, CancellationToken cancellationToken = default)
+    {
+        var fecha = request.FechaCelebracion!.Value;
+        if (fecha <= DateTime.UtcNow)
+            return Resultado<EventoDto>.Error(CodigosResultado.DatosInvalidos, "La fecha de celebración debe ser futura.");
+
+        await using var transaccion = await _context.Database.BeginTransactionAsync(cancellationToken);
+
+        var evento = await _context.Eventos
+            .FromSqlInterpolated($"SELECT * FROM dbo.Eventos WITH (UPDLOCK, HOLDLOCK) WHERE Id = {id}")
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (evento is null)
+        {
+            await transaccion.RollbackAsync(cancellationToken);
+            return Resultado<EventoDto>.Error(CodigosResultado.EventoNoEncontrado, "No existe un evento con el id indicado.");
+        }
+
+        var vendidas = await _context.Ventas
+            .Where(v => v.EventoId == id && v.Estado == EstadoVenta.Confirmada)
+            .SumAsync(v => (int?)v.Cantidad, cancellationToken) ?? 0;
+
+        if (request.CapacidadTotal < vendidas)
+        {
+            await transaccion.RollbackAsync(cancellationToken);
+            return Resultado<EventoDto>.Error(CodigosResultado.CapacidadMenorAVendidas,
+                $"La capacidad no puede ser menor a las entradas ya vendidas ({vendidas}).");
+        }
+
+        evento.Nombre = request.Nombre.Trim();
+        evento.FechaCelebracion = fecha;
+        evento.PrecioEntrada = request.PrecioEntrada;
+        evento.CapacidadTotal = request.CapacidadTotal;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaccion.CommitAsync(cancellationToken);
+
+        var actualizado = await ObtenerPorIdAsync(id, cancellationToken);
+        return Resultado<EventoDto>.Ok(actualizado!);
+    }
+
+    public async Task<Resultado<EventoDto>> DesactivarAsync(int id, CancellationToken cancellationToken = default)
+    {
+        var evento = await _context.Eventos.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
+
+        if (evento is null)
+            return Resultado<EventoDto>.Error(CodigosResultado.EventoNoEncontrado, "No existe un evento con el id indicado.");
+
+        if (evento.Estado != EstadoEvento.Inactivo)
+        {
+            evento.Estado = EstadoEvento.Inactivo;
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        var desactivado = await ObtenerPorIdAsync(id, cancellationToken);
+        return Resultado<EventoDto>.Ok(desactivado!, "Evento desactivado correctamente.");
     }
 }
