@@ -490,3 +490,6 @@ $RECYCLE.BIN/
 appsettings.*.Local.json
 .env
 *.env
+
+# Archivos locales de herramientas
+.opencode/
