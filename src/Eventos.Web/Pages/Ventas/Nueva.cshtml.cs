@@ -55,11 +55,35 @@ public class NuevaModel : PageModel
 
     private async Task CargarEventosAsync(CancellationToken cancellationToken)
     {
-        var (eventos, mensajeError) = await _apiClient.ObtenerEventosAsync(soloVendibles: true, cancellationToken);
+        var filtro = new FiltroEventosRequest
+        {
+            Pagina = 1,
+            TamanoPagina = 50,
+            SoloVendibles = true
+        };
 
-        Eventos = eventos ?? [];
+        var (resultado, mensajeError) = await _apiClient.ObtenerEventosAsync(filtro, cancellationToken);
+
+        Eventos = resultado?.Items ?? [];
 
         if (mensajeError is not null)
+        {
             MensajeError = mensajeError;
+            return;
+        }
+
+        while (resultado is not null && resultado.Pagina < resultado.TotalPaginas)
+        {
+            filtro.Pagina++;
+            (resultado, mensajeError) = await _apiClient.ObtenerEventosAsync(filtro, cancellationToken);
+
+            if (resultado is null)
+            {
+                MensajeError = mensajeError ?? "No se pudieron cargar todos los eventos.";
+                break;
+            }
+
+            Eventos.AddRange(resultado.Items);
+        }
     }
 }

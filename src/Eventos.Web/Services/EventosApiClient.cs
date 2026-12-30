@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Eventos.Application.DTOs;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace Eventos.Web.Services;
 
@@ -76,13 +78,30 @@ public class EventosApiClient
         return (null, await LeerMensajeErrorAsync(respuesta, cancellationToken));
     }
 
-    public async Task<(List<EventoDto>? Eventos, string? MensajeError)> ObtenerEventosAsync(bool soloVendibles, CancellationToken cancellationToken = default)
+    public async Task<(ResultadoPaginadoDto<EventoDto>? Resultado, string? MensajeError)> ObtenerEventosAsync(
+        FiltroEventosRequest filtro, CancellationToken cancellationToken = default)
     {
         HttpResponseMessage respuesta;
 
         try
         {
-            var url = $"api/eventos?soloVendibles={(soloVendibles ? "true" : "false")}";
+            var parametros = new Dictionary<string, string?>
+            {
+                ["soloVendibles"] = filtro.SoloVendibles ? "true" : "false",
+                ["pagina"] = filtro.Pagina.ToString(CultureInfo.InvariantCulture),
+                ["tamanoPagina"] = filtro.TamanoPagina.ToString(CultureInfo.InvariantCulture)
+            };
+
+            if (!string.IsNullOrWhiteSpace(filtro.Nombre))
+                parametros["nombre"] = filtro.Nombre.Trim();
+
+            if (filtro.FechaDesde.HasValue)
+                parametros["fechaDesde"] = filtro.FechaDesde.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+            if (filtro.FechaHasta.HasValue)
+                parametros["fechaHasta"] = filtro.FechaHasta.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+            var url = QueryHelpers.AddQueryString("api/eventos", parametros);
             respuesta = await _httpClient.GetAsync(url, cancellationToken);
         }
         catch (HttpRequestException)
@@ -96,8 +115,10 @@ public class EventosApiClient
 
         if (respuesta.IsSuccessStatusCode)
         {
-            var eventos = await respuesta.Content.ReadFromJsonAsync<List<EventoDto>>(JsonOptions, cancellationToken);
-            return (eventos ?? new List<EventoDto>(), null);
+            var resultado = await respuesta.Content.ReadFromJsonAsync<ResultadoPaginadoDto<EventoDto>>(JsonOptions, cancellationToken);
+            return resultado is null
+                ? (null, "La API devolvió una respuesta vacía.")
+                : (resultado, null);
         }
 
         if (respuesta.StatusCode == HttpStatusCode.Unauthorized)

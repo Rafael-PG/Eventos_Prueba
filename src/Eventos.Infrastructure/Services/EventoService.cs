@@ -17,11 +17,15 @@ public class EventoService : IEventoService
         _context = context;
     }
 
-    public async Task<List<EventoDto>> ListarAsync(bool soloVendibles, CancellationToken cancellationToken = default)
+    public async Task<Resultado<ResultadoPaginadoDto<EventoDto>>> ListarAsync(FiltroEventosRequest filtro, CancellationToken cancellationToken = default)
     {
+        if (filtro.FechaDesde.HasValue && filtro.FechaHasta.HasValue && filtro.FechaDesde.Value > filtro.FechaHasta.Value)
+            return Resultado<ResultadoPaginadoDto<EventoDto>>.Error(CodigosResultado.DatosInvalidos,
+                "La fecha desde no puede ser mayor que la fecha hasta.");
+
         var consulta = _context.Eventos.AsNoTracking();
 
-        if (soloVendibles)
+        if (filtro.SoloVendibles)
         {
             var ahora = DateTime.UtcNow;
             consulta = consulta.Where(e =>
@@ -32,8 +36,31 @@ public class EventoService : IEventoService
                     .Sum(v => (int?)v.Cantidad) ?? 0));
         }
 
-        return await consulta
+        if (!string.IsNullOrWhiteSpace(filtro.Nombre))
+        {
+            var nombre = filtro.Nombre.Trim();
+            consulta = consulta.Where(e => e.Nombre.Contains(nombre));
+        }
+
+        if (filtro.FechaDesde.HasValue)
+        {
+            var desde = filtro.FechaDesde.Value.ToDateTime(TimeOnly.MinValue);
+            consulta = consulta.Where(e => e.FechaCelebracion >= desde);
+        }
+
+        if (filtro.FechaHasta.HasValue)
+        {
+            var hasta = filtro.FechaHasta.Value.ToDateTime(TimeOnly.MinValue).AddDays(1);
+            consulta = consulta.Where(e => e.FechaCelebracion < hasta);
+        }
+
+        var totalRegistros = await consulta.CountAsync(cancellationToken);
+
+        var items = await consulta
             .OrderBy(e => e.FechaCelebracion)
+            .ThenBy(e => e.Id)
+            .Skip((filtro.Pagina - 1) * filtro.TamanoPagina)
+            .Take(filtro.TamanoPagina)
             .Select(e => new EventoDto
             {
                 Id = e.Id,
@@ -50,6 +77,19 @@ public class EventoService : IEventoService
                 Estado = e.Estado
             })
             .ToListAsync(cancellationToken);
+
+        var totalPaginas = totalRegistros == 0
+            ? 0
+            : (int)Math.Ceiling(totalRegistros / (double)filtro.TamanoPagina);
+
+        return Resultado<ResultadoPaginadoDto<EventoDto>>.Ok(new ResultadoPaginadoDto<EventoDto>
+        {
+            Items = items,
+            Pagina = filtro.Pagina,
+            TamanoPagina = filtro.TamanoPagina,
+            TotalRegistros = totalRegistros,
+            TotalPaginas = totalPaginas
+        });
     }
 
     public async Task<EventoDto?> ObtenerPorIdAsync(int id, CancellationToken cancellationToken = default)

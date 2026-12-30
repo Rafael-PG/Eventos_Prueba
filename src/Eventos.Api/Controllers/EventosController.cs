@@ -18,10 +18,14 @@ public class EventosController : ApiControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> Listar([FromQuery] bool soloVendibles = false, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> Listar([FromQuery] FiltroEventosRequest filtro, CancellationToken cancellationToken = default)
     {
-        var eventos = await _eventoService.ListarAsync(soloVendibles, cancellationToken);
-        return Ok(eventos);
+        var resultado = await _eventoService.ListarAsync(filtro, cancellationToken);
+
+        if (!resultado.Exitoso)
+            return MapearError(resultado.Codigo, resultado.Mensaje);
+
+        return Ok(resultado.Valor);
     }
 
     [HttpGet("{id:int}")]

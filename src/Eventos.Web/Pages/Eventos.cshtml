@@ -20,14 +20,27 @@
     }
 </div>
 
+<partial name="_FiltrosEventos" model="Model.Filtro" />
+
 @if (!string.IsNullOrEmpty(Model.MensajeError))
 {
     <div class="alert alert-danger" role="alert">@Model.MensajeError</div>
 }
-else if (Model.Eventos.Count == 0)
+else if (Model.Resultado.TotalRegistros == 0)
 {
     <div class="alert alert-info" role="alert">
-        No hay eventos @(Model.EsAdmin ? "registrados" : "disponibles para vender") por el momento.
+        @(Model.HayFiltros
+            ? "No hay eventos que coincidan con los filtros."
+            : Model.EsAdmin
+                ? "No hay eventos registrados por el momento."
+                : "No hay eventos disponibles para vender por el momento.")
+    </div>
+}
+else if (Model.Eventos.Count == 0)
+{
+    <div class="alert alert-warning" role="alert">
+        No hay eventos en la página solicitada.
+        <a class="alert-link" href="@ViewContext.HttpContext.Request.Path">Volver a la primera página</a>
     </div>
 }
 else
@@ -89,4 +102,5 @@ else
             </tbody>
         </table>
     </div>
+    <partial name="_PaginacionEventos" model="Model.Paginacion" />
 }

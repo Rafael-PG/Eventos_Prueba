@@ -15,6 +15,8 @@
     <a class="btn btn-primary" asp-page="/Admin/EventosAdmin/Editar">Nuevo evento</a>
 </div>
 
+<partial name="_FiltrosEventos" model="Model.Filtro" />
+
 @if (!string.IsNullOrEmpty(mensajeExito))
 {
     <div class="alert alert-success" role="alert">@mensajeExito</div>
@@ -29,9 +31,18 @@
 {
     <div class="alert alert-danger" role="alert">@Model.MensajeError</div>
 }
+else if (Model.Resultado.TotalRegistros == 0)
+{
+    <div class="alert alert-info" role="alert">
+        @(Model.HayFiltros ? "No hay eventos que coincidan con los filtros." : "No hay eventos registrados.")
+    </div>
+}
 else if (Model.Eventos.Count == 0)
 {
-    <div class="alert alert-info" role="alert">No hay eventos registrados.</div>
+    <div class="alert alert-warning" role="alert">
+        No hay eventos en la página solicitada.
+        <a class="alert-link" href="@ViewContext.HttpContext.Request.Path">Volver a la primera página</a>
+    </div>
 }
 else
 {
@@ -94,4 +105,5 @@ else
             </tbody>
         </table>
     </div>
+    <partial name="_PaginacionEventos" model="Model.Paginacion" />
 }
