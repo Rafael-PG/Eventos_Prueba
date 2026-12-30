@@ -14,6 +14,8 @@ GO
 
 SET NOCOUNT ON;
 
+DECLARE @Ahora DATETIME2(0) = CAST(SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'SA Pacific Standard Time' AS DATETIME2(0));
+
 -- Usuarios
 IF NOT EXISTS (SELECT 1 FROM dbo.Usuarios WHERE Email = N'admin@gmail.com')
 BEGIN
@@ -38,18 +40,18 @@ END
 IF NOT EXISTS (SELECT 1 FROM dbo.Eventos WHERE Nombre = N'Concierto de Guns N'' Roses')
 BEGIN
     INSERT INTO dbo.Eventos (Nombre, FechaCelebracion, PrecioEntrada, CapacidadTotal, Estado)
-    VALUES (N'Concierto de Guns N'' Roses', DATEADD(DAY, 30, SYSUTCDATETIME()), 50.00, 5, N'Activo');
+    VALUES (N'Concierto de Guns N'' Roses', DATEADD(DAY, 30, @Ahora), 50.00, 5, N'Activo');
 END
 
 IF NOT EXISTS (SELECT 1 FROM dbo.Eventos WHERE Nombre = N'Festival de Teatro')
 BEGIN
     INSERT INTO dbo.Eventos (Nombre, FechaCelebracion, PrecioEntrada, CapacidadTotal, Estado)
-    VALUES (N'Festival de Teatro', DATEADD(DAY, 45, SYSUTCDATETIME()), 35.00, 100, N'Inactivo');
+    VALUES (N'Festival de Teatro', DATEADD(DAY, 45, @Ahora), 35.00, 100, N'Inactivo');
 END
 
 IF NOT EXISTS (SELECT 1 FROM dbo.Eventos WHERE Nombre = N'Conferencia de Tecnologia')
 BEGIN
     INSERT INTO dbo.Eventos (Nombre, FechaCelebracion, PrecioEntrada, CapacidadTotal, Estado)
-    VALUES (N'Conferencia de Tecnologia', DATEADD(DAY, -15, SYSUTCDATETIME()), 20.00, 50, N'Activo');
+    VALUES (N'Conferencia de Tecnologia', DATEADD(DAY, -15, @Ahora), 20.00, 50, N'Activo');
 END
 GO

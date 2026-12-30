@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Eventos.Application.Common;
 using Eventos.Application.DTOs;
 using Eventos.Domain.Enums;
 
@@ -122,6 +123,29 @@ public class ApiIntegrationTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task RegistrarVenta_EventoDentroDeLasProximasHoras_UsaHoraPeru()
+    {
+        using var admin = await ClienteConRolAsync("admin@gmail.com", PasswordAdmin);
+        using var vendedor = await ClienteConRolAsync("vendedor@gmail.com", PasswordVendedor);
+        var fecha = FechaPeru.Ahora.AddHours(2);
+
+        var crear = await admin.PostAsJsonAsync("/api/eventos", new CrearEventoRequest
+        {
+            Nombre = "Evento dentro de dos horas",
+            FechaCelebracion = fecha,
+            PrecioEntrada = 25m,
+            CapacidadTotal = 10
+        }, JsonOptions);
+
+        Assert.Equal(HttpStatusCode.Created, crear.StatusCode);
+        var evento = await crear.Content.ReadFromJsonAsync<EventoDto>(JsonOptions);
+        Assert.NotNull(evento);
+
+        var venta = await RegistrarVentaAsync(vendedor, evento!.Id, 1);
+        Assert.Equal(EstadoVenta.Confirmada, venta.Estado);
+    }
+
+    [Fact]
     public async Task AnularVenta_DevuelveCupoYSoloPermiteUnaAnulacion()
     {
         using var vendedor = await ClienteConRolAsync("vendedor@gmail.com", PasswordVendedor);
@@ -190,7 +214,7 @@ public class ApiIntegrationTests : IClassFixture<ApiFactory>
         var crearEvento = await vendedor.PostAsJsonAsync("/api/eventos", new CrearEventoRequest
         {
             Nombre = "Evento no permitido",
-            FechaCelebracion = DateTime.UtcNow.AddDays(10),
+            FechaCelebracion = FechaPeru.Ahora.AddDays(10),
             PrecioEntrada = 10m,
             CapacidadTotal = 10
         }, JsonOptions);
@@ -262,7 +286,7 @@ public class ApiIntegrationTests : IClassFixture<ApiFactory>
     public async Task Eventos_AdminCreaEditaYDesactiva()
     {
         using var admin = await ClienteConRolAsync("admin@gmail.com", PasswordAdmin);
-        var fecha = DateTime.UtcNow.AddDays(20);
+        var fecha = FechaPeru.Ahora.AddDays(20);
 
         var crear = await admin.PostAsJsonAsync("/api/eventos", new CrearEventoRequest
         {
@@ -312,7 +336,7 @@ public class ApiIntegrationTests : IClassFixture<ApiFactory>
         var pasada = await admin.PostAsJsonAsync("/api/eventos", new CrearEventoRequest
         {
             Nombre = "Evento pasado",
-            FechaCelebracion = DateTime.UtcNow.AddDays(-1),
+            FechaCelebracion = FechaPeru.Ahora.AddDays(-1),
             PrecioEntrada = 10m,
             CapacidadTotal = 10
         }, JsonOptions);

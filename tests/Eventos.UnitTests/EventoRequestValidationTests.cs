@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Eventos.Application.Common;
 using Eventos.Application.DTOs;
 
 namespace Eventos.UnitTests;
@@ -15,7 +16,7 @@ public class EventoRequestValidationTests
     private static CrearEventoRequest RequestValido() => new()
     {
         Nombre = "Concierto de prueba",
-        FechaCelebracion = DateTime.UtcNow.AddDays(30),
+        FechaCelebracion = FechaPeru.Ahora.AddDays(30),
         PrecioEntrada = 50m,
         CapacidadTotal = 100
     };
@@ -93,7 +94,7 @@ public class EventoRequestValidationTests
         var request = new ActualizarEventoRequest
         {
             Nombre = "Evento actualizado",
-            FechaCelebracion = DateTime.UtcNow.AddDays(15),
+            FechaCelebracion = FechaPeru.Ahora.AddDays(15),
             PrecioEntrada = 35.50m,
             CapacidadTotal = 50
         };

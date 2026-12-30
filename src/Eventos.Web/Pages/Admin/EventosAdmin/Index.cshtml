@@ -1,10 +1,12 @@
 @page "/admin/eventos"
 @model Eventos.Web.Pages.Admin.EventosAdmin.IndexModel
+@using Eventos.Application.Common
 @using Eventos.Domain.Enums
 @{
     ViewData["Title"] = "Administrar eventos";
     var mensajeExito = TempData["MensajeExito"] as string;
     var mensajeErrorTemp = TempData["MensajeError"] as string;
+    var ahora = FechaPeru.Ahora;
 }
 
 <div class="page-head">
@@ -85,7 +87,7 @@ else
                 <tbody>
                     @foreach (var evento in Model.Eventos)
                     {
-                        var finalizado = evento.FechaCelebracion <= DateTime.UtcNow;
+                        var finalizado = evento.FechaCelebracion <= ahora;
                         var porcentaje = evento.CapacidadTotal > 0
                             ? Math.Clamp((int)Math.Round(evento.EntradasVendidas * 100.0 / evento.CapacidadTotal), 0, 100)
                             : 0;

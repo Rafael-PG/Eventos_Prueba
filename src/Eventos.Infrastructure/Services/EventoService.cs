@@ -27,7 +27,7 @@ public class EventoService : IEventoService
 
         if (filtro.SoloVendibles)
         {
-            var ahora = DateTime.UtcNow;
+            var ahora = FechaPeru.Ahora;
             consulta = consulta.Where(e =>
                 e.Estado == EstadoEvento.Activo &&
                 e.FechaCelebracion > ahora &&
@@ -118,7 +118,7 @@ public class EventoService : IEventoService
     public async Task<Resultado<EventoDto>> CrearAsync(CrearEventoRequest request, CancellationToken cancellationToken = default)
     {
         var fecha = request.FechaCelebracion!.Value;
-        if (fecha <= DateTime.UtcNow)
+        if (fecha <= FechaPeru.Ahora)
             return Resultado<EventoDto>.Error(CodigosResultado.DatosInvalidos, "La fecha de celebración debe ser futura.");
 
         var evento = new Evento
@@ -140,7 +140,7 @@ public class EventoService : IEventoService
     public async Task<Resultado<EventoDto>> ActualizarAsync(int id, ActualizarEventoRequest request, CancellationToken cancellationToken = default)
     {
         var fecha = request.FechaCelebracion!.Value;
-        if (fecha <= DateTime.UtcNow)
+        if (fecha <= FechaPeru.Ahora)
             return Resultado<EventoDto>.Error(CodigosResultado.DatosInvalidos, "La fecha de celebración debe ser futura.");
 
         await using var transaccion = await _context.Database.BeginTransactionAsync(cancellationToken);

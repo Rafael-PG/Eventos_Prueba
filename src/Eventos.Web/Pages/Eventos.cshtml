@@ -1,10 +1,12 @@
 @page
 @model EventosModel
 @using System.Globalization
+@using Eventos.Application.Common
 @using Eventos.Domain.Enums
 @{
     ViewData["Title"] = "Eventos";
     var cultura = CultureInfo.GetCultureInfo("es-ES");
+    var ahora = FechaPeru.Ahora;
 }
 
 <div class="page-head">
@@ -70,7 +72,7 @@ else
     <div class="row g-4">
         @foreach (var evento in Model.Eventos)
         {
-            var finalizado = evento.FechaCelebracion <= DateTime.UtcNow;
+            var finalizado = evento.FechaCelebracion <= ahora;
             var porcentaje = evento.CapacidadTotal > 0
                 ? Math.Clamp((int)Math.Round(evento.EntradasVendidas * 100.0 / evento.CapacidadTotal), 0, 100)
                 : 0;

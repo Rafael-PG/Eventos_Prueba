@@ -1,5 +1,6 @@
 @page
 @model Eventos.Web.Pages.Ventas.IndexModel
+@using Eventos.Application.Common
 @using Eventos.Domain.Enums
 @{
     ViewData["Title"] = Model.EsAdmin ? "Ventas" : "Mis ventas";
@@ -94,7 +95,7 @@ else
                             {
                                 <td data-label="Vendedor">@venta.VendedorNombre</td>
                             }
-                            <td data-label="Fecha de venta">@venta.FechaVenta.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td data-label="Fecha de venta">@FechaPeru.DesdeUtc(venta.FechaVenta).ToString("dd/MM/yyyy HH:mm")</td>
                             <td data-label="Cantidad" class="text-end num">@venta.Cantidad</td>
                             <td data-label="Importe total" class="text-end num">@venta.ImporteTotal.ToString("0.00")</td>
                             <td data-label="Estado">
@@ -104,7 +105,7 @@ else
                                         <span class="badge-soft badge-soft-secondary">Anulada</span>
                                         @if (venta.FechaAnulacion.HasValue)
                                         {
-                                            <div class="cell-muted mt-1">@venta.FechaAnulacion.Value.ToString("dd/MM/yyyy HH:mm")</div>
+                                            <div class="cell-muted mt-1">@FechaPeru.DesdeUtc(venta.FechaAnulacion.Value).ToString("dd/MM/yyyy HH:mm")</div>
                                         }
                                     }
                                     else

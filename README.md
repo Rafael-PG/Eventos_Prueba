@@ -5,7 +5,7 @@ Sistema de gestión de eventos y venta de entradas compuesto por una **API REST*
 - **Backend / API:** ASP.NET Core Web API (.NET 10), JWT Bearer, Swagger/OpenAPI, Serilog, manejo centralizado de errores con `ProblemDetails`.
 - **Web:** ASP.NET Core Razor Pages (.NET 10), autenticación por cookie que reenvía el JWT a la API, Bootstrap 5.3.3 y diseño responsive propio.
 - **Datos:** SQL Server / LocalDB, EF Core para consultas y **Dapper** para invocar los store procedures de ventas.
-- **Pruebas:** xUnit (29 pruebas unitarias y 12 de integración con API + SQL Server).
+- **Pruebas:** xUnit (31 pruebas unitarias y 13 de integración con API + SQL Server).
 
 ---
 
@@ -22,7 +22,7 @@ Sistema de gestión de eventos y venta de entradas compuesto por una **API REST*
 | Registro de ventas | Venta mediante store procedure con control de cupo y cálculo de importe en servidor | `dbo.usp_RegistrarVenta` invocado con Dapper desde `VentaService`; `POST /api/ventas`; UI `/Ventas/Nueva` |
 | Anulación de ventas | Anulación lógica una sola vez, devolviendo el cupo; solo `Admin` | `dbo.usp_AnularVenta`; `POST /api/ventas/{id}/anular`; botón en `/Ventas` |
 | Gestión de ventas | El Vendedor ve solo sus ventas; el Admin ve todas y puede anular | `GET /api/ventas`, página `/Ventas` |
-| Pruebas | 29 pruebas unitarias y 12 de integración (API + SQL Server) | `tests/Eventos.UnitTests`, `tests/Eventos.IntegrationTests` (`dotnet test`) |
+| Pruebas | 31 pruebas unitarias y 13 de integración (API + SQL Server) | `tests/Eventos.UnitTests`, `tests/Eventos.IntegrationTests` (`dotnet test`) |
 | Documentación de la API | Swagger/OpenAPI en `/swagger` (entorno Development) con Authorize para Bearer | Swashbuckle |
 | Errores y logs | Manejo centralizado con `ProblemDetails` y `traceId`; Serilog a consola y archivo rotativo diario | `ManejadorErroresMiddleware`, `src/Eventos.Api/logs/` |
 
@@ -151,7 +151,7 @@ sqlcmd -S "(localdb)\MSSQLLocalDB" -E -b -i database\03_seed.sql
 - `-E` usa autenticación de Windows. Para autenticación SQL usa `-U usuario -P contraseña` y el `-S` de tu instancia.
 - `01_schema.sql` crea `EventosDb` y las tablas `Usuarios`, `Eventos`, `Ventas` con PK, FK, `UNIQUE`, `CHECK` e índices.
 - `02_stored_procedures.sql` crea `dbo.usp_RegistrarVenta` y `dbo.usp_AnularVenta` (`CREATE OR ALTER`).
-- `03_seed.sql` inserta usuarios y eventos solo si no existen. Las fechas de los eventos son **relativas al momento de ejecución**: el activo es futuro (+30 días), el inactivo es futuro (+45 días) y el de fecha pasada es -15 días.
+- `03_seed.sql` inserta usuarios y eventos solo si no existen. Las fechas de los eventos son **relativas al momento de ejecución en hora de Perú**: el activo es futuro (+30 días), el inactivo es futuro (+45 días) y el de fecha pasada es -15 días.
 
 ### 3. Configurar la clave JWT con user-secrets
 
@@ -203,7 +203,7 @@ dotnet test tests\Eventos.UnitTests\Eventos.UnitTests.csproj
 dotnet test tests\Eventos.IntegrationTests\Eventos.IntegrationTests.csproj
 ```
 
-Resultado esperado: **29 pruebas unitarias + 12 de integración = 41 pruebas superadas, 0 erróneas**. También se pueden ejecutar todas juntas con `dotnet test EventosTickets.sln`.
+Resultado esperado: **31 pruebas unitarias + 13 de integración = 44 pruebas superadas, 0 erróneas**. También se pueden ejecutar todas juntas con `dotnet test EventosTickets.sln`.
 
 Las pruebas de integración levantan la API en memoria con `WebApplicationFactory` y usan una base local separada, `EventosDb_IntegrationTests`, que se crea desde los mismos scripts de `database/` y se restablece al seed antes de cada prueba; no modifican `EventosDb`. Asumen LocalDB `(localdb)\MSSQLLocalDB` con autenticación de Windows, igual que la configuración por defecto de `appsettings.json`.
 
@@ -244,7 +244,7 @@ Las contraseñas se guardan **hasheadas con PBKDF2** (`PasswordHasher<Usuario>` 
 | `/admin/eventos` | Solo Admin | Administración de eventos: listado completo paginado con filtros y botones "Editar" y "Desactivar" (desactivación lógica con confirmación) |
 | `/admin/eventos/editar` | Solo Admin | Formulario para crear un evento nuevo o editar uno existente (`?id=`): nombre, fecha futura, precio y capacidad; muestra las entradas vendidas al editar |
 | `/Ventas/Nueva` | Solo Vendedor | Formulario de venta (evento + cantidad), con preselección por `?eventoId=` y avisos de éxito/error |
-| `/Ventas` | Admin y Vendedor | "Mis ventas" para Vendedor (solo las suyas); "Ventas" para Admin (todas, con botón "Anular" solo en ventas confirmadas) |
+| `/Ventas` | Admin y Vendedor | "Mis ventas" para Vendedor (solo las suyas); "Ventas" para Admin (todas, con botón "Anular" solo en ventas confirmadas). Las fechas de venta y anulación se muestran en hora de Perú |
 
 La interfaz usa un estilo visual propio de boletería: navbar oscura fija, tipografía local Archivo, azul cobalto como color principal y un acento amarillo tipo ticket. Las tarjetas de evento muestran recuadro de fecha, estado (`Disponible`, `Agotado`, `Finalizado`, `Inactivo`), barra de cupo y la acción que corresponde al rol (`Vender entrada` o `Gestionar`). El login es una vista dividida con credenciales de demostración y el formulario de venta combina el formulario con un panel oscuro de resumen.
 
@@ -381,6 +381,8 @@ Cualquier endpoint puede devolver `500` ante un error no controlado (`ERROR_INTE
 }
 ```
 
+Las fechas de celebración (`fechaCelebracion`) se expresan como hora local de Perú sin offset; `fechaVenta` y `fechaAnulacion` se almacenan y devuelven en UTC. La Web convierte estas últimas a hora de Perú al mostrarlas en `/Ventas`.
+
 Comportamiento por rol en consultas:
 
 - `GET /api/ventas` y `GET /api/ventas/{id}`: si el rol es `Vendedor`, se filtra por el `sub` del token (solo ve sus propias ventas); si es `Admin`, no se filtra (ve todas).
@@ -492,7 +494,7 @@ Para anular se usa el mismo patrón con `dbo.usp_AnularVenta` y los parámetros 
 
 1. Valida `Cantidad > 0` (`DATOS_INVALIDOS`).
 2. Abre transacción y bloquea la fila del evento con `SELECT ... FROM dbo.Eventos WITH (UPDLOCK, HOLDLOCK)`. Si dos ventas del mismo evento llegan al mismo tiempo, la segunda espera y lee el cupo ya actualizado por la primera: no se puede sobrevender.
-3. Valida que el evento exista (`EVENTO_NO_ENCONTRADO`), esté `Activo` (`EVENTO_INACTIVO`) y que su fecha sea futura (`EVENTO_FINALIZADO`).
+3. Valida que el evento exista (`EVENTO_NO_ENCONTRADO`), esté `Activo` (`EVENTO_INACTIVO`) y que su fecha sea futura comparándola con la hora actual de Perú (`EVENTO_FINALIZADO`).
 4. Calcula `@Vendidas = SUM(Cantidad)` solo de ventas `Confirmada`; `@Disponibles = CapacidadTotal - @Vendidas`. Si `@Cantidad > @Disponibles` devuelve `SIN_CUPO` con el detalle de disponibles.
 5. Calcula `@Importe = PrecioEntrada * @Cantidad` en el servidor, inserta la venta en estado `Confirmada` y confirma la transacción. Devuelve `OK` y las entradas restantes.
 
@@ -500,7 +502,7 @@ Para anular se usa el mismo patrón con `dbo.usp_AnularVenta` y los parámetros 
 
 1. Busca la venta; si no existe devuelve `VENTA_NO_ENCONTRADA`.
 2. Bloquea el evento con el mismo orden que `usp_RegistrarVenta` (`UPDLOCK, HOLDLOCK`) para evitar interbloqueos y mantener la consistencia del cupo.
-3. Ejecuta `UPDATE dbo.Ventas SET Estado = 'Anulada', FechaAnulacion = SYSUTCDATETIME(), AnuladaPorUsuarioId = @UsuarioId WHERE Id = @VentaId AND Estado = 'Confirmada'`. Si `@@ROWCOUNT = 0`, la venta ya estaba anulada → `VENTA_YA_ANULADA`.
+3. Ejecuta `UPDATE dbo.Ventas SET Estado = 'Anulada', FechaAnulacion = SYSUTCDATETIME(), AnuladaPorUsuarioId = @UsuarioId WHERE Id = @VentaId AND Estado = 'Confirmada'`. `FechaAnulacion` queda en UTC y `/Ventas` la convierte a hora de Perú. Si `@@ROWCOUNT = 0`, la venta ya estaba anulada → `VENTA_YA_ANULADA`.
 4. Recalcula las entradas disponibles del evento (la venta anulada deja de sumar) y devuelve `OK`.
 
 Ambos usan `SET NOCOUNT ON; SET XACT_ABORT ON;`, `BEGIN TRY/BEGIN CATCH` con `ROLLBACK` y `THROW` ante errores inesperados. No hay SQL construido por concatenación ni `EXEC` con cadenas.
@@ -512,6 +514,7 @@ Ambos usan `SET NOCOUNT ON; SET XACT_ABORT ON;`, `BEGIN TRY/BEGIN CATCH` con `RO
 - **Arquitectura en capas** (`Domain` → `Application` → `Infrastructure` → `Api`/`Web`), con interfaces en `Application` e implementaciones en `Infrastructure`. Los controladores no conocen EF Core ni Dapper.
 - **EF Core para consultas y Dapper para store procedures**: las lecturas se expresan con LINQ (`AsNoTracking`) y las operaciones críticas de venta/anulación se delegan a SQL Server para que la transacción, el bloqueo y la validación de cupo vivan en la base de datos.
 - **Filtros y paginación en base de datos**: `GET /api/eventos` construye un `IQueryable` con filtros SQL (`LIKE` para nombre, rangos para fechas y subconsulta de cupo para `soloVendibles`), cuenta con `CountAsync` y pagina con `OrderBy(FechaCelebracion).ThenBy(Id).Skip(...).Take(...)`, que EF Core traduce a `OFFSET/FETCH`. No se cargan todos los eventos para paginar en memoria; el sobre `ResultadoPaginadoDto` incluye `totalRegistros` y `totalPaginas`. Las fechas se reciben como `DateOnly` y se comparan por día completo; un rango invertido se rechaza con `400 DATOS_INVALIDOS`.
+- **Zona horaria**: las fechas de celebración se guardan como hora local de Perú (`DATETIME2(0)` sin offset) y se comparan con la hora actual de Perú en `EventoService` (`FechaPeru.Ahora`), en las vistas y en `usp_RegistrarVenta` (`AT TIME ZONE 'SA Pacific Standard Time'`). El seed genera sus fechas con esa misma hora. El JWT sigue en UTC; `FechaVenta` y `FechaAnulacion` se almacenan en UTC y `/Ventas` las convierte a hora de Perú con `FechaPeru.DesdeUtc`.
 - **Cupo calculado, no almacenado**: no existe columna "disponibles"; se calcula como `CapacidadTotal - SUM(Cantidad de ventas Confirmadas)`. Así es imposible que el cupo quede desincronizado tras una anulación. El índice `IX_Ventas_EventoId_Estado` acelera ese cálculo.
 - **Concurrencia**: `UPDLOCK, HOLDLOCK` sobre la fila del evento serializa las operaciones por evento; es la garantía contra sobreventa cuando llegan ventas casi simultáneas, anulaciones concurrentes o se edita la capacidad de un evento mientras hay ventas en curso.
 - **Anulación lógica**: la venta nunca se borra. `CK_Ventas_Anulacion` obliga a que una venta anulada tenga `FechaAnulacion` y `AnuladaPorUsuarioId`, y que una confirmada no los tenga. El `WHERE Estado = 'Confirmada'` garantiza una sola anulación.
@@ -548,7 +551,7 @@ dotnet test tests\Eventos.IntegrationTests\Eventos.IntegrationTests.csproj
 dotnet test EventosTickets.sln
 ```
 
-Cobertura actual (**41 casos: 29 unitarios + 12 de integración**):
+Cobertura actual (**44 casos: 31 unitarios + 13 de integración**):
 
 ### Pruebas unitarias (`tests/Eventos.UnitTests`)
 
@@ -558,6 +561,7 @@ Cobertura actual (**41 casos: 29 unitarios + 12 de integración**):
 - `CrearVentaRequestValidationTests` (5): datos válidos no generan errores; `cantidad` y `eventoId` no positivos son rechazados por las validaciones.
 - `EventoRequestValidationTests` (9): datos válidos de creación/edición no generan errores; nombre vacío o mayor a 150 caracteres, fecha nula, precio no positivo y capacidad no positiva son rechazados.
 - `FiltroEventosRequestValidationTests` (5): los valores por defecto (`pagina=1`, `tamanoPagina=10`) son válidos; página 0 o negativa es rechazada; `tamanoPagina` fuera de 1..50 es rechazado.
+- `FechaPeruTests` (2): convierte una fecha UTC sin zona a hora de Perú (UTC-5) y verifica que `FechaPeru.Ahora` está cinco horas detrás de UTC.
 
 ### Pruebas de integración (`tests/Eventos.IntegrationTests`)
 
@@ -567,6 +571,7 @@ Usan `WebApplicationFactory<Program>` para levantar la API real en memoria con E
 - Registro de venta (1): con `cantidad=2` sobre el evento de $50, el servidor ignora `importeTotal`/`vendedorId` enviados en el body, asigna el vendedor del token, calcula $100, crea la venta y descuenta cupo (5 → 3).
 - Control de cupo (1): tras vender 3 de 5, pedir 3 más devuelve `409 SIN_CUPO` con `Disponibles: 2` y no modifica ventas ni cupo.
 - Validaciones de venta (1): evento inexistente → `404 EVENTO_NO_ENCONTRADO`; evento inactivo → `409 EVENTO_INACTIVO`; evento con fecha pasada → `409 EVENTO_FINALIZADO`.
+- Zona horaria (1): Admin crea un evento para dentro de dos horas en hora de Perú y el Vendedor puede registrar la venta; con la comparación en UTC el evento ya figuraría como finalizado.
 - Anulación (1): Admin anula, la venta queda `Anulada` con `fechaAnulacion` y el cupo vuelve a 5; repetir la anulación devuelve `409 VENTA_YA_ANULADA` y el vendedor sigue viendo la venta anulada.
 - Visibilidad de ventas (1): cada vendedor recibe solo sus ventas, el Admin recibe todas y un vendedor que consulta la venta de otro recibe `404 VENTA_NO_ENCONTRADA`.
 - Permisos por rol (1): sin token → `401 NO_AUTENTICADO`; Vendedor no puede crear/desactivar eventos ni anular ventas y Admin no puede registrar ventas (`403 SIN_PERMISO`); la venta sigue `Confirmada`.
@@ -590,6 +595,12 @@ Usan `WebApplicationFactory<Program>` para levantar la API real en memoria con E
 - Serialización de errores sin stack traces ni datos internos en la respuesta (el detalle queda en Serilog con `traceId`).
 
 ---
+
+## Pendientes
+
+- **Reactivar un evento desactivado:** `DELETE /api/eventos/{id}` pasa el evento a `Inactivo` y no existe endpoint ni acción en la UI para volver a `Activo`.
+- **Paginar el listado de ventas:** `GET /api/ventas` y `/Ventas` devuelven todas las ventas visibles para el usuario; la paginación en base de datos solo está implementada para eventos.
+- **SQL Server en Docker:** la configuración y las pruebas de integración dependen de LocalDB; falta un `docker-compose` y adaptar la creación de `EventosDb_IntegrationTests` para ejecutarse contra un contenedor.
 
 ## Alcance no incluido en esta versión
 
@@ -615,6 +626,6 @@ dotnet run --project src\Eventos.Api --launch-profile http
 # Web (http://localhost:5081)
 dotnet run --project src\Eventos.Web --launch-profile http
 
-# Pruebas (29 unitarias + 12 de integración)
+# Pruebas (31 unitarias + 13 de integración)
 dotnet test EventosTickets.sln
 ```

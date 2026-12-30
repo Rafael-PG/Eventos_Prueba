@@ -70,7 +70,7 @@ BEGIN
             RETURN;
         END
 
-        IF @FechaEvento <= SYSUTCDATETIME()
+        IF @FechaEvento <= CAST(SYSUTCDATETIME() AT TIME ZONE 'UTC' AT TIME ZONE 'SA Pacific Standard Time' AS DATETIME2(0))
         BEGIN
             ROLLBACK TRANSACTION;
             SELECT Codigo = N'EVENTO_FINALIZADO',
