@@ -10,7 +10,10 @@
 
 @if (!string.IsNullOrEmpty(ventaExitosa))
 {
-    <div class="alert alert-success" role="alert">@ventaExitosa</div>
+    <div class="alert alert-success" role="alert">
+        @ventaExitosa
+        <a class="alert-link" asp-page="/Ventas/Index">Ver mis ventas</a>
+    </div>
 }
 
 @if (!string.IsNullOrEmpty(Model.MensajeError))

@@ -34,6 +34,11 @@
                                     <a class="nav-link text-dark" asp-area="" asp-page="/Ventas/Nueva">Nueva venta</a>
                                 </li>
                             }
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-page="/Ventas/Index">
+                                    @(User.IsInRole("Admin") ? "Ventas" : "Mis ventas")
+                                </a>
+                            </li>
                         }
                     </ul>
                     <ul class="navbar-nav align-items-sm-center gap-sm-2">

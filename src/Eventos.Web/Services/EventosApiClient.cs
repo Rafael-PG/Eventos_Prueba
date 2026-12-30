@@ -106,6 +106,69 @@ public class EventosApiClient
         return (null, await LeerMensajeErrorAsync(respuesta, cancellationToken));
     }
 
+    public async Task<(List<VentaDto>? Ventas, string? MensajeError)> ObtenerVentasAsync(CancellationToken cancellationToken = default)
+    {
+        HttpResponseMessage respuesta;
+
+        try
+        {
+            respuesta = await _httpClient.GetAsync("api/ventas", cancellationToken);
+        }
+        catch (HttpRequestException)
+        {
+            return (null, "No se pudo conectar con la API. Verifica que el servidor esté en ejecución.");
+        }
+        catch (TaskCanceledException)
+        {
+            return (null, "La API tardó demasiado en responder. Intenta nuevamente.");
+        }
+
+        if (respuesta.IsSuccessStatusCode)
+        {
+            var ventas = await respuesta.Content.ReadFromJsonAsync<List<VentaDto>>(JsonOptions, cancellationToken);
+            return (ventas ?? new List<VentaDto>(), null);
+        }
+
+        if (respuesta.StatusCode == HttpStatusCode.Unauthorized)
+            return (null, "Tu sesión expiró. Cierra sesión e inicia nuevamente.");
+
+        return (null, await LeerMensajeErrorAsync(respuesta, cancellationToken));
+    }
+
+    public async Task<(VentaDto? Venta, string? MensajeError)> AnularVentaAsync(int ventaId, CancellationToken cancellationToken = default)
+    {
+        HttpResponseMessage respuesta;
+
+        try
+        {
+            respuesta = await _httpClient.PostAsync($"api/ventas/{ventaId}/anular", content: null, cancellationToken);
+        }
+        catch (HttpRequestException)
+        {
+            return (null, "No se pudo conectar con la API. Verifica que el servidor esté en ejecución.");
+        }
+        catch (TaskCanceledException)
+        {
+            return (null, "La API tardó demasiado en responder. Intenta nuevamente.");
+        }
+
+        if (respuesta.IsSuccessStatusCode)
+        {
+            var venta = await respuesta.Content.ReadFromJsonAsync<VentaDto>(JsonOptions, cancellationToken);
+            return venta is null
+                ? (null, "La API devolvió una respuesta vacía.")
+                : (venta, null);
+        }
+
+        if (respuesta.StatusCode == HttpStatusCode.Unauthorized)
+            return (null, "Tu sesión expiró. Cierra sesión e inicia nuevamente.");
+
+        if (respuesta.StatusCode == HttpStatusCode.Forbidden)
+            return (null, "Solo un administrador puede anular ventas.");
+
+        return (null, await LeerMensajeErrorAsync(respuesta, cancellationToken));
+    }
+
     private static async Task<string> LeerMensajeErrorAsync(HttpResponseMessage respuesta, CancellationToken cancellationToken)
     {
         try
