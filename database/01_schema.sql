@@ -1,5 +1,5 @@
 /* =============================================================================
-   Proyecto : Eventos - venta de entradas (reto tecnico Developer .NET)
+   Proyecto : Eventos - venta de entradas
    Script   : 01_schema.sql
    Objetivo : Crear la base de datos EventosDb y las tablas Usuarios, Eventos y
               Ventas con sus restricciones (PK, UNIQUE, FK, CHECK) e indices.
@@ -22,7 +22,7 @@ GO
 
 /* -----------------------------------------------------------------------------
    1) Usuarios: quienes operan el sistema.
-      - Rol: 'Admin' o 'Vendedor' (regla 4 del reto).
+      - Rol: 'Admin' o 'Vendedor'.
       - PasswordHash: nunca se guarda la contrasena en texto plano (PBKDF2).
    ----------------------------------------------------------------------------- */
 IF OBJECT_ID(N'dbo.Usuarios', N'U') IS NULL
@@ -78,7 +78,7 @@ GO
 /* -----------------------------------------------------------------------------
    3) Ventas: registro de cada venta (confirmada o anulada logicamente).
       - Sin borrado fisico: las FKs son NO ACTION y la anulacion solo cambia
-        Estado a 'Anulada' (regla 3 del reto).
+        Estado a 'Anulada'.
       - ImporteTotal y FechaVenta los calcula el servidor (SP), nunca el cliente.
       - CK_Ventas_Anulacion garantiza que una venta anulada tenga fecha y
         usuario administrador que anulo, y que una confirmada no los tenga.

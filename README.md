@@ -1,5 +1,534 @@
-# Proyecto_Eventos
+# Proyecto Eventos — Venta de entradas
 
-Reto técnico Developer .NET: plataforma de venta de entradas para eventos, con backend ASP.NET Core Web API, SQL Server y una interfaz web sencilla.
+Sistema de gestión de eventos y venta de entradas compuesto por una **API REST** protegida con JWT, una **base de datos SQL Server** (con store procedures para las ventas) y una **interfaz web en Razor Pages** que consume la API.
 
-> En construcción. La solución se implementará con .NET 10, Entity Framework Core / Dapper y Razor Pages. En este README se documentarán los requisitos, la puesta en marcha desde cero, los usuarios de prueba, el uso de la API y las decisiones tomadas.
+- **Backend / API:** ASP.NET Core Web API (.NET 10), JWT Bearer, Swagger/OpenAPI, Serilog, manejo centralizado de errores con `ProblemDetails`.
+- **Web:** ASP.NET Core Razor Pages (.NET 10), autenticación por cookie que reenvía el JWT a la API, Bootstrap.
+- **Datos:** SQL Server / LocalDB, EF Core para consultas y **Dapper** para invocar los store procedures de ventas.
+- **Pruebas:** xUnit (15 pruebas unitarias).
+
+---
+
+## Funcionalidades implementadas
+
+### Módulos
+
+| Módulo | Detalle | Dónde |
+|---|---|---|
+| Autenticación | Login con JWT y roles `Admin` y `Vendedor` | `POST /api/auth/login`, `JwtTokenService`, login web con cookie |
+| Eventos | Listado de eventos con datos de ejemplo, cupo calculado y filtro de vendibles | `GET /api/eventos`, seed con 3 eventos, UI `/Eventos` |
+| Registro de ventas | Venta mediante store procedure con control de cupo y cálculo de importe en servidor | `dbo.usp_RegistrarVenta` invocado con Dapper desde `VentaService`; `POST /api/ventas`; UI `/Ventas/Nueva` |
+| Anulación de ventas | Anulación lógica una sola vez, devolviendo el cupo; solo `Admin` | `dbo.usp_AnularVenta`; `POST /api/ventas/{id}/anular`; botón en `/Ventas` |
+| Gestión de ventas | El Vendedor ve solo sus ventas; el Admin ve todas y puede anular | `GET /api/ventas`, página `/Ventas` |
+| Pruebas | 15 pruebas unitarias | `tests/Eventos.UnitTests` (`dotnet test`) |
+| Documentación de la API | Swagger/OpenAPI en `/swagger` (entorno Development) con Authorize para Bearer | Swashbuckle |
+| Errores y logs | Manejo centralizado con `ProblemDetails` y `traceId`; Serilog a consola y archivo rotativo diario | `ManejadorErroresMiddleware`, `src/Eventos.Api/logs/` |
+
+La interfaz web incluye la pantalla de **ventas** (el Vendedor ve sus propias ventas y el Admin ve todas y puede anular) para operar las reglas de negocio de roles desde el navegador.
+
+### Aspectos técnicos
+
+| Aspecto | Implementación |
+|---|---|
+| DTOs sin exponer entidades | `Eventos.Application/DTOs`; los controladores solo devuelven DTOs |
+| Roles en los endpoints | `[Authorize(Roles = "...")]` en `EventosController` y `VentasController` |
+| Verbos y códigos HTTP justificados | Ver [Endpoints y códigos HTTP](#endpoints-de-la-api) |
+| Programación asíncrona | Todo el flujo usa `async/await` con `CancellationToken` (sin `.Result` ni `.Wait()`) |
+| Scripts de base de datos | `database/01_schema.sql`, `02_stored_procedures.sql`, `03_seed.sql` |
+| Datos de ejemplo | `database/03_seed.sql`: 1 Admin, 2 Vendedores y 3 eventos (activo con cupo 5, inactivo y con fecha pasada) |
+| Store procedures sin SQL dinámico | `usp_RegistrarVenta` / `usp_AnularVenta` con Dapper y parámetros tipados |
+| Interfaz de usuario | Login, listado de eventos con entradas disponibles, formulario de venta y pantalla de ventas; el Vendedor recibe aviso de éxito o el detalle del error |
+| Secretos y archivos generados | `.gitignore` cubre `bin/`, `obj/`, `.vs/`, `logs/`, `*.user`, `appsettings.*.Local.json` y `.env`; `Jwt:Key` se guarda en **user-secrets** |
+
+### Reglas de negocio
+
+| Regla | Implementación |
+|---|---|
+| Evento: nombre, fecha, precio, capacidad total y estado (Activo/Inactivo) | Tabla `dbo.Eventos` con restricciones `CHECK` |
+| Venta: evento, cantidad, importe total, vendedor y fecha | Tabla `dbo.Ventas`; `ImporteTotal` y `FechaVenta` calculados/registrados por el servidor |
+| Una venta se anula una sola vez y devuelve el cupo; sin borrado físico | Actualización lógica `Estado = 'Anulada'` con `FechaAnulacion` y `AnuladaPorUsuarioId`; la condición `Estado = 'Confirmada'` en el `UPDATE` garantiza una sola anulación |
+| Admin administra eventos y anula ventas; Vendedor consulta eventos, vende y ve sus ventas | Endpoints con roles; Web también muestra/oculta acciones según rol; reglas reforzadas en API y UI |
+| El importe lo calcula el servidor e ignora cualquier total del cliente | El body de `POST /api/ventas` solo acepta `eventoId` y `cantidad`; el SP calcula `precio * cantidad` |
+| El vendedor es el usuario del token, no se acepta `VendedorId` del cliente | `vendedorId` se extrae del claim `sub` del JWT |
+| Capacidad vigente = ventas confirmadas; las anuladas ya no ocupan cupo | Cupo calculado como `CapacidadTotal - SUM(Cantidad WHERE Estado = 'Confirmada')` |
+| El Vendedor solo ve sus ventas; Admin es el único que ve todas | `VentasController` filtra por `vendedorId` del token si el rol es Vendedor; Admin no filtra |
+
+---
+
+## Stack y arquitectura
+
+```
+Navegador
+   │  HTTP (cookie Eventos.Web.Auth)
+   ▼
+Eventos.Web (Razor Pages, :5081)
+   │  HTTP + Authorization: Bearer <JWT>  (BearerTokenHandler)
+   ▼
+Eventos.Api (ASP.NET Core Web API, :5080)
+   │
+   ├── EF Core  ──► SQL Server (lecturas: eventos, ventas, usuarios)
+   └── Dapper   ──► dbo.usp_RegistrarVenta / dbo.usp_AnularVenta (transaccionales)
+```
+
+Capas de la solución:
+
+| Proyecto | Responsabilidad |
+|---|---|
+| `Eventos.Domain` | Entidades (`Evento`, `Usuario`, `Venta`) y enums (`EstadoEvento`, `EstadoVenta`, `RolUsuario`) |
+| `Eventos.Application` | DTOs, interfaces de servicios, `Resultado<T>` y catálogo `CodigosResultado` |
+| `Eventos.Infrastructure` | `ApplicationDbContext`, configuraciones EF Core, `AuthService`, `JwtTokenService`, `EventoService`, `VentaService` (Dapper) |
+| `Eventos.Api` | Controladores REST, autenticación JWT, Swagger, Serilog, middleware de errores |
+| `Eventos.Web` | Razor Pages, autenticación por cookie, `EventosApiClient` tipado, `BearerTokenHandler` |
+| `tests/Eventos.UnitTests` | Pruebas unitarias xUnit |
+| `tests/Eventos.IntegrationTests` | Proyecto vacío preparado para futuras pruebas de integración |
+| `database/` | Scripts SQL idempotentes: esquema, store procedures y seed |
+
+### Estructura de carpetas
+
+```
+EventosTickets.sln
+README.md
+database/
+  01_schema.sql
+  02_stored_procedures.sql
+  03_seed.sql
+src/
+  Eventos.Domain/
+  Eventos.Application/
+  Eventos.Infrastructure/
+  Eventos.Api/
+  Eventos.Web/
+tests/
+  Eventos.UnitTests/
+  Eventos.IntegrationTests/
+```
+
+---
+
+## Requisitos previos
+
+- **.NET SDK 10** (la solución apunta a `net10.0`). Verificar con `dotnet --version`.
+- **SQL Server** accesible. En Windows lo más simple es **SQL Server Express LocalDB** (incluido con Visual Studio / SQL Server Express). También funciona SQL Server Express o un contenedor, ajustando la cadena de conexión.
+- **`sqlcmd`** para ejecutar los scripts SQL (o ejecutarlos desde SSMS / Azure Data Studio).
+- Opcional: **Git** para clonar.
+- No se requiere Node.js ni compilación de frontend: la UI es Razor Pages con Bootstrap incluido en `wwwroot/lib`.
+
+> La configuración por defecto (`src/Eventos.Api/appsettings.json`) usa:
+> `Server=(localdb)\MSSQLLocalDB;Database=EventosDb;Trusted_Connection=True;TrustServerCertificate=True;`
+> Si usas otra instancia (por ejemplo `localhost,1433` con usuario/contraseña), cambia `ConnectionStrings:EventosDb` en ese archivo o mediante variable de entorno `ConnectionStrings__EventosDb`.
+
+---
+
+## Puesta en marcha desde cero
+
+Todos los comandos se ejecutan desde la raíz del repositorio (`Eventos_Prueba`).
+
+### 1. Clonar y restaurar
+
+```powershell
+git clone https://github.com/Rafael-PG/Eventos_Prueba.git
+cd Eventos_Prueba
+dotnet restore EventosTickets.sln
+```
+
+### 2. Crear la base de datos, store procedures y datos de prueba
+
+Los tres scripts son **idempotentes**: pueden ejecutarse varias veces sin duplicar datos ni perder información. El orden importa:
+
+```powershell
+sqlcmd -S "(localdb)\MSSQLLocalDB" -E -b -i database\01_schema.sql
+sqlcmd -S "(localdb)\MSSQLLocalDB" -E -b -i database\02_stored_procedures.sql
+sqlcmd -S "(localdb)\MSSQLLocalDB" -E -b -i database\03_seed.sql
+```
+
+- `-E` usa autenticación de Windows. Para autenticación SQL usa `-U usuario -P contraseña` y el `-S` de tu instancia.
+- `01_schema.sql` crea `EventosDb` y las tablas `Usuarios`, `Eventos`, `Ventas` con PK, FK, `UNIQUE`, `CHECK` e índices.
+- `02_stored_procedures.sql` crea `dbo.usp_RegistrarVenta` y `dbo.usp_AnularVenta` (`CREATE OR ALTER`).
+- `03_seed.sql` inserta usuarios y eventos solo si no existen. Las fechas de los eventos son **relativas al momento de ejecución**: el activo es futuro (+30 días), el inactivo es futuro (+45 días) y el de fecha pasada es -15 días.
+
+### 3. Configurar la clave JWT con user-secrets
+
+La clave de firma **no está en el repositorio**. En desarrollo se configura en el almacén local de secretos del proyecto API (en Windows queda en `%APPDATA%\Microsoft\UserSecrets\...`, fuera de git):
+
+```powershell
+dotnet user-secrets set "Jwt:Key" "una-clave-larga-y-aleatoria-de-al-menos-32-caracteres-2026" --project src\Eventos.Api
+```
+
+- Usa una clave propia de **mínimo 32 caracteres** (se usa HS256). Ejemplo para generar una aleatoria:
+
+  ```powershell
+  $bytes = New-Object byte[] 48
+  [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+  $key = [Convert]::ToBase64String($bytes)
+  dotnet user-secrets set "Jwt:Key" $key --project src\Eventos.Api
+  ```
+
+- El proyecto tiene `UserSecretsId` en `Eventos.Api.csproj`, por lo que `WebApplication.CreateBuilder` carga el secreto automáticamente en `Development`.
+- Si falta `Jwt:Key`, la API falla al iniciar con un mensaje que indica este comando.
+- Alternativa sin user-secrets: variable de entorno `Jwt__Key` o un `appsettings.Development.Local.json` (ya ignorado por `.gitignore`).
+- En `appsettings.json` solo quedan valores no secretos: `Jwt:Issuer`, `Jwt:Audience` y `Jwt:ExpirationMinutes` (60).
+
+### 4. Levantar la API
+
+```powershell
+dotnet run --project src\Eventos.Api --launch-profile http
+```
+
+- API: <http://localhost:5080>
+- Swagger UI: <http://localhost:5080/swagger>
+
+### 5. Levantar la Web (en otra terminal)
+
+```powershell
+dotnet run --project src\Eventos.Web --launch-profile http
+```
+
+- Web: <http://localhost:5081>
+- La URL de la API se configura en `src/Eventos.Web/appsettings.json` → `Api:BaseUrl` (por defecto `http://localhost:5080`).
+
+> La API solo aplica `UseHttpsRedirection` fuera de `Development`: en local la Web llama a la API por HTTP y la redirección a HTTPS no debe interferir con el header `Authorization`. En producción debe publicarse tras HTTPS.
+> La Web sí usa `UseHttpsRedirection`; con el perfil `http` simplemente muestra un aviso y atiende en HTTP para desarrollo local.
+
+### 6. Ejecutar las pruebas
+
+```powershell
+dotnet test tests\Eventos.UnitTests\Eventos.UnitTests.csproj
+```
+
+Resultado esperado: **15 pruebas superadas, 0 erróneas**. (También funciona `dotnet test EventosTickets.sln`; el proyecto de integración aún no contiene pruebas.)
+
+---
+
+## Usuarios de prueba
+
+| Nombre | Email | Contraseña | Rol |
+|---|---|---|---|
+| Administrador | `admin@gmail.com` | `Admin123.` | `Admin` |
+| Vendedor Uno | `vendedor@gmail.com` | `Vendedor123.` | `Vendedor` |
+| Vendedor Dos | `vendedor2@gmail.com` | `Vendedor123.` | `Vendedor` |
+
+Las contraseñas se guardan **hasheadas con PBKDF2** (`PasswordHasher<Usuario>` de `Microsoft.AspNetCore.Identity`), nunca en texto plano. `SeedPasswordTests` verifica que los hashes del seed correspondan a estas contraseñas y rechacen contraseñas incorrectas.
+
+### Eventos de prueba (seed)
+
+| Id | Nombre | Fecha | Precio | Capacidad | Estado | Uso para probar |
+|---|---|---|---|---|---|---|
+| 1 | Concierto de Guns N' Roses | +30 días (futura) | 50.00 | 5 | Activo | Ventas exitosas y control de cupo |
+| 2 | Festival de Teatro | +45 días (futura) | 35.00 | 100 | Inactivo | Rechazo `EVENTO_INACTIVO` |
+| 3 | Conferencia de Tecnología | -15 días (pasada) | 20.00 | 50 | Activo | Rechazo `EVENTO_FINALIZADO` |
+
+> Si pasa el tiempo y el evento 1 deja de ser futuro, el seed no lo actualiza (es idempotente por nombre); para reiniciar datos de prueba se puede borrar la base y volver a ejecutar los scripts, o actualizar la fecha manualmente.
+> El Vendedor solo ve en el listado los eventos **activos, futuros y con cupo disponible** (`soloVendibles=true`), por lo que con el seed ve únicamente el evento 1. El Admin ve los tres.
+
+---
+
+## Interfaz web
+
+| Ruta | Acceso | Descripción |
+|---|---|---|
+| `/` | Público | Página de inicio con accesos a login/eventos |
+| `/Account/Login` | Anónimo | Login contra la API; crea la cookie `Eventos.Web.Auth` (1 hora) con los roles y el JWT |
+| `/Account/Logout` | Autenticado | POST que cierra la sesión de cookie |
+| `/Account/AccessDenied` | Autenticado | Página de acceso denegado cuando un rol intenta una acción no permitida |
+| `/Eventos` | Admin y Vendedor | Listado de eventos: Admin ve todos; Vendedor solo los vendibles y con botón "Vender" |
+| `/Ventas/Nueva` | Solo Vendedor | Formulario de venta (evento + cantidad), con preselección por `?eventoId=` y avisos de éxito/error |
+| `/Ventas` | Admin y Vendedor | "Mis ventas" para Vendedor (solo las suyas); "Ventas" para Admin (todas, con botón "Anular" solo en ventas confirmadas) |
+
+Flujo de autenticación web:
+
+1. El formulario de login llama a `POST /api/auth/login` con `EventosApiClient`.
+2. La Web guarda en la cookie los claims del usuario (`NameIdentifier`, `Name`, `Email`, `Role`) y el claim `access_token` con el JWT.
+3. `BearerTokenHandler` (DelegatingHandler) lee `access_token` de la cookie y lo añade como `Authorization: Bearer <token>` en cada llamada a la API.
+4. Al anular, el handler `OnPostAnularAsync` de `/Ventas` verifica `User.IsInRole("Admin")` (si no, `Forbid()` → `AccessDenied`), llama a `POST /api/ventas/{id}/anular` y muestra el resultado con `TempData` (patrón PRG).
+5. La UI solo muestra el botón "Anular" al Admin, pero la seguridad real está en la API: un Vendedor con token que llame directo recibe `403`.
+
+Mensajes al Vendedor en el formulario de venta:
+
+- **Éxito:** alerta verde con `Venta #N registrada: X entrada(s) para "Evento". Importe total: ...` y enlace "Ver mis ventas".
+- **Fallo:** alerta roja con el `detail` del `ProblemDetails` de la API (por ejemplo `No hay entradas suficientes. Disponibles: 3.`), sin perder lo escrito en el formulario.
+
+---
+
+## Endpoints de la API
+
+- Base local: `http://localhost:5080`
+- Formato: JSON en `camelCase`; los enums se serializan como texto (`"Admin"`, `"Activo"`, `"Confirmada"`, ...).
+- Autenticación: `Authorization: Bearer <token>`.
+- Errores: `application/problem+json` (`ProblemDetails`) con campos extra `codigo` y `traceId` (excepto validación automática de modelo de `[ApiController]`, que devuelve el formato estándar de validación).
+
+### Resumen
+
+| Método | Ruta | Roles | Éxito | Errores posibles |
+|---|---|---|---|---|
+| `POST` | `/api/auth/login` | Anónimo | `200` `LoginResponse` | `400` (formato inválido), `401` `CREDENCIALES_INVALIDAS` |
+| `GET` | `/api/auth/me` | Autenticado | `200` `UsuarioSesionDto` | `401` |
+| `GET` | `/api/eventos?soloVendibles=false` | Admin, Vendedor | `200` `EventoDto[]` | `401`, `403` |
+| `GET` | `/api/eventos/{id}` | Admin, Vendedor | `200` `EventoDto` | `401`, `403`, `404` `EVENTO_NO_ENCONTRADO` |
+| `GET` | `/api/ventas` | Admin, Vendedor | `200` `VentaDto[]` | `401`, `403` |
+| `GET` | `/api/ventas/{id}` | Admin, Vendedor | `200` `VentaDto` | `401`, `403`, `404` `VENTA_NO_ENCONTRADA` |
+| `POST` | `/api/ventas` | Solo Vendedor | `201` `VentaDto` + `Location` | `400`, `401`, `403`, `404` `EVENTO_NO_ENCONTRADO`, `409` `EVENTO_INACTIVO` / `EVENTO_FINALIZADO` / `SIN_CUPO` |
+| `POST` | `/api/ventas/{id}/anular` | Solo Admin | `200` `VentaDto` | `401`, `403`, `404` `VENTA_NO_ENCONTRADA`, `409` `VENTA_YA_ANULADA` |
+
+Cualquier endpoint puede devolver `500` ante un error no controlado (`ERROR_INTERNO`).
+
+### Por qué se eligió cada verbo y código HTTP
+
+- **`200 OK`**: lecturas exitosas, login y anulación exitosa. En `POST /api/auth/login` no se crea un recurso persistente (el token es una credencial), por eso 200 y no 201. En la anulación se devuelve la venta actualizada para que el cliente tenga el nuevo estado sin otra llamada.
+- **`201 Created`**: `POST /api/ventas` crea una venta; se devuelve el recurso creado y la cabecera `Location: /api/ventas/{id}`.
+- **`400 Bad Request`**: el cliente envió datos inválidos o mal formados: JSON inválido, `eventoId`/`cantidad` fuera de rango (`[Range(1, ...)]` en `CrearVentaRequest`), email con formato inválido en login, o el código `DATOS_INVALIDOS` del store procedure.
+- **`401 Unauthorized`**: no hay token, el token es inválido o expiró (`NO_AUTENTICADO`), o las credenciales de login son incorrectas (`CREDENCIALES_INVALIDAS`). En el login se usa 401 porque la autenticación falló.
+- **`403 Forbidden`**: el usuario está autenticado pero su rol no permite la acción (`SIN_PERMISO`): un Admin intenta crear una venta, o un Vendedor intenta anular. Es 403 y no 401 porque la identidad sí es válida; lo que falta es permiso.
+- **`404 Not Found`**: el recurso no existe (`EVENTO_NO_ENCONTRADO`, `VENTA_NO_ENCONTRADA`). En `GET /api/ventas/{id}` un Vendedor que pide una venta ajena recibe `404` (y no `403`) para no revelar si el id existe; además, `ventaId` inexistente al anular también es `404`.
+- **`409 Conflict`**: la petición es válida pero choca con el estado actual del recurso/regla de negocio:
+  - `EVENTO_INACTIVO`: el evento está en estado `Inactivo`.
+  - `EVENTO_FINALIZADO`: la fecha de celebración ya pasó.
+  - `SIN_CUPO`: la cantidad solicitada supera las entradas disponibles.
+  - `VENTA_YA_ANULADA`: la venta ya había sido anulada (solo se permite una vez).
+- **`500 Internal Server Error`**: error inesperado no controlado; el middleware registra el error con Serilog y responde `ProblemDetails` con `codigo = "ERROR_INTERNO"` y `traceId` para correlacionar con los logs, sin filtrar detalles internos.
+- **Verbos:** se usan `GET` para consultas idempotentes y `POST` para crear recursos y para la acción de anular (`POST /api/ventas/{id}/anular`), ya que la anulación es una **transición de estado/acción** sobre un subrecurso, no un reemplazo completo (`PUT`) ni un borrado físico (`DELETE`; la anulación es lógica y conserva el registro).
+
+### Formato de los DTOs
+
+```jsonc
+// LoginRequest
+{ "email": "admin@gmail.com", "password": "Admin123." }
+
+// LoginResponse
+{
+  "token": "eyJhbGciOiJIUzI1NiIs...",
+  "expiraEnUtc": "2026-12-30T05:00:00Z",
+  "usuario": { "id": 1, "nombre": "Administrador", "email": "admin@gmail.com", "rol": "Admin" }
+}
+
+// EventoDto
+{
+  "id": 1, "nombre": "Concierto de Guns N' Roses",
+  "fechaCelebracion": "2027-01-29T03:14:13",
+  "precioEntrada": 50.00, "capacidadTotal": 5,
+  "entradasVendidas": 2, "entradasDisponibles": 3, "estado": "Activo"
+}
+
+// CrearVentaRequest (único body aceptado; no se aceptan importe ni vendedorId)
+{ "eventoId": 1, "cantidad": 2 }
+
+// VentaDto
+{
+  "id": 3, "eventoId": 1, "eventoNombre": "Concierto de Guns N' Roses",
+  "vendedorId": 2, "vendedorNombre": "Vendedor Uno",
+  "cantidad": 2, "importeTotal": 100.00,
+  "fechaVenta": "2026-12-30T03:54:10", "estado": "Confirmada", "fechaAnulacion": null
+}
+```
+
+Comportamiento por rol en consultas:
+
+- `GET /api/ventas` y `GET /api/ventas/{id}`: si el rol es `Vendedor`, se filtra por el `sub` del token (solo ve sus propias ventas); si es `Admin`, no se filtra (ve todas).
+- `GET /api/eventos`: `soloVendibles` por defecto es `false`. Con `true` devuelve solo eventos `Activo`, con fecha futura y cupo disponible. La Web envía `true` para Vendedor y `false` para Admin.
+- `entradasVendidas` / `entradasDisponibles`: se calculan en la consulta a partir de las ventas `Confirmada` (las `Anulada` no ocupan cupo).
+
+---
+
+## Cómo obtener un token
+
+### Opción A: Swagger
+
+1. Levantar la API en Development (ver pasos anteriores).
+2. Abrir <http://localhost:5080/swagger>.
+3. Ejecutar `POST /api/auth/login` con un usuario de prueba y copiar el campo `token` de la respuesta.
+4. Pulsar **Authorize**, pegar el token (sin la palabra `Bearer`) y autorizar. Desde ahí se pueden probar los demás endpoints.
+
+### Opción B: curl (Git Bash / Linux / macOS)
+
+```bash
+curl -s -X POST http://localhost:5080/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"vendedor@gmail.com","password":"Vendedor123."}'
+```
+
+Copiar el valor de `token` y usarlo:
+
+```bash
+TOKEN="eyJhbGciOiJIUzI1NiIs..."
+ADMIN_TOKEN="eyJhbGciOiJIUzI1NiIs..."
+
+# Listar eventos vendibles
+curl -s "http://localhost:5080/api/eventos?soloVendibles=true" \
+  -H "Authorization: Bearer $TOKEN"
+
+# Registrar una venta (Vendedor) — ver cabecera Location y código 201
+curl -i -X POST http://localhost:5080/api/ventas \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"eventoId":1,"cantidad":2}'
+
+# Anular la venta id 1 (Admin)
+curl -i -X POST http://localhost:5080/api/ventas/1/anular \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
+```
+
+### Opción C: PowerShell
+
+```powershell
+$login = Invoke-RestMethod -Uri 'http://localhost:5080/api/auth/login' `
+  -Method Post -ContentType 'application/json' `
+  -Body (@{ email = 'vendedor@gmail.com'; password = 'Vendedor123.' } | ConvertTo-Json)
+$token = $login.token
+
+$venta = Invoke-RestMethod -Uri 'http://localhost:5080/api/ventas' `
+  -Method Post -ContentType 'application/json' `
+  -Headers @{ Authorization = "Bearer $token" } `
+  -Body (@{ eventoId = 1; cantidad = 2 } | ConvertTo-Json)
+$venta | ConvertTo-Json
+```
+
+El token tiene una vigencia de **60 minutos** (`Jwt:ExpirationMinutes`), firmado con HMAC-SHA256. Claims incluidos: `sub` (id del usuario), `email`, `name`, `role`, `jti`.
+
+---
+
+## Cómo se llama al store procedure desde .NET
+
+Las lecturas usan EF Core; el **registro y la anulación de ventas** se hacen exclusivamente con store procedures de SQL Server invocados con **Dapper** (`CommandType.StoredProcedure`), sin SQL dinámico y con parámetros tipados.
+
+En `src/Eventos.Infrastructure/Services/VentaService.cs`:
+
+```csharp
+public async Task<Resultado<VentaDto>> RegistrarAsync(
+    CrearVentaRequest request, int vendedorId, CancellationToken cancellationToken = default)
+{
+    var connection = _context.Database.GetDbConnection();
+
+    var comando = new CommandDefinition(
+        "dbo.usp_RegistrarVenta",
+        new
+        {
+            EventoId = request.EventoId,
+            VendedorId = vendedorId,       // sale del claim sub del JWT
+            Cantidad = request.Cantidad
+        },
+        commandType: CommandType.StoredProcedure,
+        cancellationToken: cancellationToken);
+
+    var sp = await connection.QuerySingleAsync<SpVentaResultado>(comando);
+
+    if (sp.Codigo != CodigosResultado.Ok)
+        return Resultado<VentaDto>.Error(sp.Codigo, sp.Mensaje);
+
+    var venta = await ObtenerPorIdAsync(sp.VentaId!.Value, null, cancellationToken);
+    return Resultado<VentaDto>.Ok(venta!, sp.Mensaje);
+}
+```
+
+Para anular se usa el mismo patrón con `dbo.usp_AnularVenta` y los parámetros `VentaId` y `UsuarioId` (el admin del token). El store procedure devuelve un resultado uniforme (`Codigo`, `Mensaje`, `VentaId`, `ImporteTotal`, `EntradasDisponibles`) que `VentaService` convierte en `Resultado<T>` y `VentasController` mapea a códigos HTTP.
+
+### Qué hacen los store procedures
+
+**`dbo.usp_RegistrarVenta`**
+
+1. Valida `Cantidad > 0` (`DATOS_INVALIDOS`).
+2. Abre transacción y bloquea la fila del evento con `SELECT ... FROM dbo.Eventos WITH (UPDLOCK, HOLDLOCK)`. Si dos ventas del mismo evento llegan al mismo tiempo, la segunda espera y lee el cupo ya actualizado por la primera: no se puede sobrevender.
+3. Valida que el evento exista (`EVENTO_NO_ENCONTRADO`), esté `Activo` (`EVENTO_INACTIVO`) y que su fecha sea futura (`EVENTO_FINALIZADO`).
+4. Calcula `@Vendidas = SUM(Cantidad)` solo de ventas `Confirmada`; `@Disponibles = CapacidadTotal - @Vendidas`. Si `@Cantidad > @Disponibles` devuelve `SIN_CUPO` con el detalle de disponibles.
+5. Calcula `@Importe = PrecioEntrada * @Cantidad` en el servidor, inserta la venta en estado `Confirmada` y confirma la transacción. Devuelve `OK` y las entradas restantes.
+
+**`dbo.usp_AnularVenta`**
+
+1. Busca la venta; si no existe devuelve `VENTA_NO_ENCONTRADA`.
+2. Bloquea el evento con el mismo orden que `usp_RegistrarVenta` (`UPDLOCK, HOLDLOCK`) para evitar interbloqueos y mantener la consistencia del cupo.
+3. Ejecuta `UPDATE dbo.Ventas SET Estado = 'Anulada', FechaAnulacion = SYSUTCDATETIME(), AnuladaPorUsuarioId = @UsuarioId WHERE Id = @VentaId AND Estado = 'Confirmada'`. Si `@@ROWCOUNT = 0`, la venta ya estaba anulada → `VENTA_YA_ANULADA`.
+4. Recalcula las entradas disponibles del evento (la venta anulada deja de sumar) y devuelve `OK`.
+
+Ambos usan `SET NOCOUNT ON; SET XACT_ABORT ON;`, `BEGIN TRY/BEGIN CATCH` con `ROLLBACK` y `THROW` ante errores inesperados. No hay SQL construido por concatenación ni `EXEC` con cadenas.
+
+---
+
+## Decisiones tomadas
+
+- **Arquitectura en capas** (`Domain` → `Application` → `Infrastructure` → `Api`/`Web`), con interfaces en `Application` e implementaciones en `Infrastructure`. Los controladores no conocen EF Core ni Dapper.
+- **EF Core para consultas y Dapper para store procedures**: las lecturas se expresan con LINQ (`AsNoTracking`) y las operaciones críticas de venta/anulación se delegan a SQL Server para que la transacción, el bloqueo y la validación de cupo vivan en la base de datos.
+- **Cupo calculado, no almacenado**: no existe columna "disponibles"; se calcula como `CapacidadTotal - SUM(Cantidad de ventas Confirmadas)`. Así es imposible que el cupo quede desincronizado tras una anulación. El índice `IX_Ventas_EventoId_Estado` acelera ese cálculo.
+- **Concurrencia**: `UPDLOCK, HOLDLOCK` sobre la fila del evento serializa las operaciones por evento; es la garantía contra sobreventa cuando llegan ventas casi simultáneas o anulaciones concurrentes.
+- **Anulación lógica**: la venta nunca se borra. `CK_Ventas_Anulacion` obliga a que una venta anulada tenga `FechaAnulacion` y `AnuladaPorUsuarioId`, y que una confirmada no los tenga. El `WHERE Estado = 'Confirmada'` garantiza una sola anulación.
+- **Seguridad de negocio en servidor**: el body de venta solo acepta `eventoId` y `cantidad`; el vendedor sale del JWT y el importe se calcula en el SP. Cualquier campo extra como `importeTotal` o `vendedorId` se ignora.
+- **Roles en tres capas**: API (`[Authorize(Roles = ...)]` + 403), Web (`[Authorize]` en páginas + verificación en handlers) y UI (botones/enlaces solo para el rol correspondiente). Ocultar un botón no es seguridad; la API siempre valida.
+- **JWT + cookie en la Web**: la API emite el JWT; la Web no lo expone al navegador como token manejado por JS, sino que lo guarda en un claim de la cookie de autenticación (HttpOnly por defecto) y lo reenvía con un `DelegatingHandler`. El JWT expira en 60 minutos; la cookie se configura con la misma expiración.
+- **Respuestas de error consistentes**: `ProblemDetails` con `codigo` y `traceId`; 401/403 personalizados en `JwtBearerEvents`; middleware de errores 500; Serilog con logs diarios rotativos (7 días) en `logs/`.
+- **DTOs y validación**: entidades nunca se exponen; validaciones con DataAnnotations en los DTOs de entrada (`LoginRequest`, `CrearVentaRequest`) y validaciones de negocio en el SP.
+- **Scripts SQL idempotentes**: `01_schema.sql` crea objetos solo si no existen; `02_stored_procedures.sql` usa `CREATE OR ALTER`; `03_seed.sql` inserta solo si no existe el usuario/evento. Se pueden ejecutar varias veces.
+- **Datos de prueba útiles para las reglas**: el seed incluye un evento activo con cupo 5 (para probar el límite), uno inactivo y uno con fecha pasada.
+- **Secretos fuera del repositorio**: la clave JWT se configura con `dotnet user-secrets` (almacén local fuera del repo) y `appsettings.Development.json` ya no contiene secretos. `.gitignore` excluye `bin/`, `obj/`, `.vs/`, `logs/`, `*.user`, `appsettings.*.Local.json` y `.env`.
+  - Nota: una clave de desarrollo anterior quedó en el historial de git; se reemplazó por una clave nueva en user-secrets, por lo que la anterior ya no puede firmar tokens válidos. No se reescribió el historial.
+- **HTTPS en la API**: solo se redirige a HTTPS fuera de `Development` para que el cliente web local (HTTP) no pierda el header `Authorization` en la redirección. En producción la API debe ir tras HTTPS.
+- **Swagger solo en Development** para no exponer la documentación en producción.
+- **Asincronía completa**: todos los accesos a BD y HTTP reciben `CancellationToken`; no hay `.Result` ni `.Wait()`; los `HttpClient` se tipan con `AddHttpClient<EventosApiClient>`.
+- **Enums como string** en JSON (`JsonStringEnumConverter` en API y en el cliente Web) para que las respuestas sean legibles (`"Confirmada"`, no `0`).
+- **UI sin JavaScript complejo**: Razor Pages con post-redirect-get (`TempData`) para mensajes, validación de formularios y confirmación nativa al anular. El Vendedor no ve acciones que no le corresponden y el Admin no ve "Nueva venta".
+
+---
+
+## Pruebas automatizadas
+
+Proyecto: `tests/Eventos.UnitTests` (xUnit). Ejecución:
+
+```powershell
+dotnet test tests\Eventos.UnitTests\Eventos.UnitTests.csproj
+```
+
+Cobertura actual (**15 casos**):
+
+- `JwtTokenServiceTests` (3): el token incluye los claims del usuario y del rol; expira en los minutos configurados; el token es válido con la configuración y conserva el rol al validarlo.
+- `SeedPasswordTests` (4): los hashes PBKDF2 del seed corresponden a las contraseñas documentadas y rechazan contraseñas incorrectas.
+- `ResultadoTests` (3): construcción correcta de `Resultado<T>.Ok` y `Resultado<T>.Error` (bandera, código, mensaje y valor).
+- `CrearVentaRequestValidationTests` (5): datos válidos no generan errores; `cantidad` y `eventoId` no positivos son rechazados por las validaciones.
+
+El proyecto `tests/Eventos.IntegrationTests` está creado y referenciado en la solución, pero **aún no contiene pruebas**: queda como pendiente recomendado (ver abajo) para cubrir con base de datos real el registro, el cupo, la anulación doble, los roles y la concurrencia.
+
+---
+
+## Seguridad
+
+- Contraseñas con `PasswordHasher<Usuario>` (PBKDF2 con salt), nunca en texto plano.
+- Login con mensaje genérico ante credenciales inválidas (no revela si el correo existe).
+- JWT firmado con HMAC-SHA256, `ValidateIssuer`, `ValidateAudience`, `ValidateLifetime`, `ValidateIssuerSigningKey`, `ClockSkew = TimeSpan.Zero`.
+- Clave de firma fuera del repositorio (user-secrets en desarrollo; en producción usar variables de entorno o un gestor de secretos).
+- Roles aplicados en API y Web; las operaciones sensibles (vender, anular) se validan también en la base de datos.
+- Sin SQL dinámico: solo Dapper con parámetros y store procedures.
+- Serialización de errores sin stack traces ni datos internos en la respuesta (el detalle queda en Serilog con `traceId`).
+
+---
+
+## Pendientes y próximos pasos
+
+- [ ] **Pruebas de integración** contra API + SQL Server real: login/roles, venta exitosa (importe y cupo), exceder cupo (`409 SIN_CUPO`), anulación devuelve cupo, doble anulación (`409`), visibilidad por rol y ventas concurrentes (por ejemplo, 10 ventas simultáneas de 1 entrada con cupo 5 deben confirmar solo 5). El proyecto `Eventos.IntegrationTests` ya existe vacío.
+- [ ] **CRUD completo de eventos** para Admin (crear, editar, desactivar) en API y UI, con validaciones (precio > 0, capacidad > 0, fecha futura, etc.).
+- [ ] **Filtro de eventos por nombre y fecha con paginación resuelta en BD** (`OFFSET/FETCH` o store procedure); el esquema ya tiene los índices `IX_Eventos_Nombre` e `IX_Eventos_FechaCelebracion`.
+- [ ] **Pulido responsive** de todas las pantallas (revisión en móvil de navbar, tablas y formularios).
+- [ ] Opcional: reescribir historial para eliminar del todo la clave de desarrollo antigua (ya rotada e inservible) si se desea un historial sin rastro de ella.
+- [ ] Opcional: pipeline de CI (`dotnet test`) y publicación en un entorno con HTTPS.
+
+### Alcance no incluido en esta versión
+
+- Despliegue en la nube, refresh tokens y reseteo de contraseña.
+- Eliminaciones físicas (las ventas se anulan lógicamente).
+
+---
+
+## Comandos rápidos
+
+```powershell
+# Base de datos (LocalDB)
+sqlcmd -S "(localdb)\MSSQLLocalDB" -E -b -i database\01_schema.sql
+sqlcmd -S "(localdb)\MSSQLLocalDB" -E -b -i database\02_stored_procedures.sql
+sqlcmd -S "(localdb)\MSSQLLocalDB" -E -b -i database\03_seed.sql
+
+# Secreto JWT (solo una vez)
+dotnet user-secrets set "Jwt:Key" "<clave-de-al-menos-32-caracteres>" --project src\Eventos.Api
+
+# API (Swagger en http://localhost:5080/swagger)
+dotnet run --project src\Eventos.Api --launch-profile http
+
+# Web (http://localhost:5081)
+dotnet run --project src\Eventos.Web --launch-profile http
+
+# Pruebas
+dotnet test tests\Eventos.UnitTests\Eventos.UnitTests.csproj
+```
