@@ -591,12 +591,7 @@ Usan `WebApplicationFactory<Program>` para levantar la API real en memoria con E
 
 ---
 
-## Próximos pasos opcionales
-
-- [ ] Opcional: reescribir historial para eliminar del todo la clave de desarrollo antigua (ya rotada e inservible) si se desea un historial sin rastro de ella.
-- [ ] Opcional: pipeline de CI (`dotnet test`) y publicación en un entorno con HTTPS.
-
-### Alcance no incluido en esta versión
+## Alcance no incluido en esta versión
 
 - Despliegue en la nube, refresh tokens y reseteo de contraseña.
 - Eliminaciones físicas (las ventas se anulan y los eventos se desactivan lógicamente).
